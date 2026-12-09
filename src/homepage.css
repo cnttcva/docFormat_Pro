@@ -1,0 +1,369 @@
+.df-home {
+  --df-home-content: 1320px;
+  --df-home-gutter: clamp(16px, 3.4vw, 40px);
+  --df-home-ink: #101f40;
+  --df-home-blue: #0657e8;
+  --df-home-shadow: 0 12px 32px #457bb01d;
+  position: relative;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  overflow: clip;
+  color: var(--df-home-ink);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  background:
+    radial-gradient(ellipse at 27% 21%, #f9fbfd 0%, transparent 41%),
+    radial-gradient(ellipse at 86% 28%, #cfe7fb 0%, transparent 50%),
+    linear-gradient(166deg, #e1effc 5%, #ecf6ff 58%, #eaf2fc 100%);
+}
+
+.df-home::before {
+  position: absolute;
+  top: 120px;
+  right: -24%;
+  width: 74%;
+  height: 480px;
+  transform: rotate(-24deg);
+  border-radius: 54% 47% 61% 39%;
+  background: #b7dcf83d;
+  box-shadow: 0 120px 0 #f3faff7a, 0 210px 0 #d4eaff68;
+  content: "";
+  pointer-events: none;
+}
+
+.df-home-main {
+  z-index: 1;
+  width: min(calc(100% - 2 * var(--df-home-gutter)), var(--df-home-content));
+  margin: 0 auto;
+  padding: 28px 0 38px;
+  flex: 1;
+}
+
+.df-home-workflow {
+  display: grid;
+  align-items: start;
+  gap: 18px 34px;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  grid-template-rows: max-content auto;
+  grid-template-areas: "intro upload" "intro settings";
+}
+
+.df-home-workflow:has(.df-home-settings-panel) {
+  grid-template-areas: "intro upload" "intro settings" "panel panel";
+}
+
+.df-home-intro {
+  position: relative;
+  grid-area: intro;
+  min-width: 0;
+  padding-top: 7px;
+}
+
+.df-home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border: 1px solid #a0ecd5;
+  border-radius: 999px;
+  background: linear-gradient(100deg, #edfff2, #c9f7ee);
+  box-shadow: 0 3px 8px #39887c14;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.df-home-eyebrow svg {
+  width: 19px;
+  height: 19px;
+  color: #07832c;
+}
+
+.df-home-intro h1 {
+  margin: 24px 0 0;
+  font-size: clamp(1.65rem, 2.56vw, 2.52rem);
+  font-weight: 850;
+  letter-spacing: -0.044em;
+  line-height: 1.14;
+}
+
+.df-home-title-accent {
+  display: block;
+  color: var(--df-home-blue);
+}
+
+.df-home-title-mark {
+  position: relative;
+  white-space: nowrap;
+}
+
+.df-home-title-mark::after {
+  position: absolute;
+  right: -1%;
+  bottom: -5px;
+  left: 0;
+  height: 9px;
+  transform: rotate(-4deg);
+  border-top: 3px solid #35ba5c;
+  border-radius: 52%;
+  content: "";
+}
+
+.df-home-intro-description {
+  max-width: 65ch;
+  margin: 18px 0;
+  font-size: clamp(0.98rem, 1.25vw, 1.125rem);
+  line-height: 1.56;
+}
+
+.df-home-benefits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.df-home-benefits > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e0eafa;
+  border-radius: 20px;
+  background: #ffffffc9;
+  box-shadow: 0 9px 16px #2b659b13;
+}
+
+.df-home-icon {
+  display: inline-grid;
+  width: 51px;
+  height: 51px;
+  flex: none;
+  place-items: center;
+  border-radius: 17px;
+  color: #0559f5;
+  background: linear-gradient(145deg, #f0f8ff, #d5eaff);
+}
+
+.df-home-icon svg { width: 27px; height: 27px; }
+.df-home-icon--safe { color: #04852d; background: linear-gradient(145deg, #efffed, #d1f2df); }
+
+.df-home-benefits p, .df-home-steps p, .df-home-assurance p {
+  margin: 0;
+  line-height: 1.36;
+}
+
+.df-home-benefits strong, .df-home-steps strong, .df-home-assurance strong {
+  display: block;
+  font-weight: 800;
+}
+
+.df-home-benefits p span, .df-home-steps p span, .df-home-assurance p span {
+  display: block;
+  margin-top: 3px;
+  color: #34486c;
+  font-size: 0.875rem;
+}
+
+.df-home-education-art {
+  display: block;
+  width: min(100% + 28px, 725px);
+  height: 145px;
+  margin: 8px 0 0 -14px;
+  object-fit: contain;
+  object-position: left bottom;
+  pointer-events: none;
+}
+
+.df-home-upload-card {
+  position: relative;
+  grid-area: upload;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #ffffffd9;
+  border-radius: 32px;
+  background: #fbfdffed;
+  box-shadow: 0 15px 30px #3577b835;
+}
+
+.df-home-card-accent {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: linear-gradient(90deg, #0750f6, #00ccec);
+}
+
+.df-home-upload-inner { padding: 25px; }
+.df-home-upload-idle { display: grid; gap: 20px; }
+.df-home-upload-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.df-home-upload-title { margin: 0; font-size: clamp(1.1rem, 1.5vw, 1.32rem); line-height: 1.2; font-weight: 850; }
+.df-home-upload-subtitle { margin: 4px 0 0; color: #344a71; font-size: 0.96rem; }
+.df-home-upload-dropzone { min-width: 0; }
+.df-home-upload-heading .animate-pulse { animation: none; }
+.df-home-upload-privacy { display: flex; justify-content: center; align-items: center; gap: 9px; color: #08752c; font-size: 0.92rem; font-weight: 750; text-align: center; }
+.df-home-upload-privacy svg { flex: none; }
+.df-home-settings { display: flex; grid-area: settings; justify-content: flex-end; }
+.df-home-settings-panel { grid-area: panel; min-width: 0; }
+.df-home-notice { grid-column: 1 / -1; }
+
+.df-home-settings-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 20px;
+  min-height: 48px;
+  border: 1px solid #fffdfb;
+  border-radius: 15px;
+  background: linear-gradient(#ff493e, #e81919);
+  box-shadow: 0 7px 14px #e53a3230, inset 0 0 0 2px #fff2;
+  color: white;
+  cursor: pointer;
+  font-weight: 770;
+}
+
+.df-home-settings-button:hover, .df-home-settings-button[aria-expanded="true"] {
+  background: linear-gradient(#f53226, #cb1016);
+}
+
+.df-home-settings-button:focus-visible { outline: 3px solid #1264ef; outline-offset: 3px; }
+
+.df-home-steps, .df-home-assurance {
+  display: grid;
+  align-items: center;
+  border-radius: 22px;
+  box-shadow: var(--df-home-shadow);
+}
+
+.df-home-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 18px 0 0;
+  padding: 15px 24px;
+  border: 1px solid #fff;
+  background: #ffffffe0;
+  list-style: none;
+}
+
+.df-home-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 13px;
+}
+
+.df-home-steps strong { font-size: 1.04rem; }
+.df-home-step-number {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border: 1px solid #c5def8;
+  border-radius: 50%;
+  background: linear-gradient(#f5fbff, #dbeeff);
+  color: #063eae;
+  font-size: 1.12rem;
+  font-weight: 850;
+}
+.df-home-step-arrow { margin-left: auto; flex: none; width: 19px; color: #6b9fe4; }
+
+.df-home-assurance {
+  grid-template-columns: 1.05fr 1.15fr 1.15fr 1.2fr;
+  gap: 15px;
+  margin-top: 20px;
+  padding: 21px 24px;
+  border: 1px solid #a9cef8;
+  background: linear-gradient(120deg, #f5fbfff0, #e6f4fff2);
+}
+
+.df-home-assurance h2, .df-home-assurance > div { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.df-home-assurance h2 { margin: 0; color: #0647bc; font-size: 1.35rem; font-weight: 850; }
+.df-home-assurance > div { padding-left: 16px; border-left: 1px solid #a6c9f4; }
+.df-home-assurance svg { width: 31px; height: 31px; flex: none; color: #09943c; }
+.df-home-assurance h2 svg { width: 41px; height: 41px; padding: 7px; border-radius: 14px; background: linear-gradient(#4dda6c, #087b3d); color: #fff; }
+
+.df-home-footer {
+  position: relative;
+  isolation: isolate;
+  border-top: 1px solid #ffffffeb;
+  background: #ffffffb8;
+}
+.df-home-footer-inner {
+  position: relative;
+  display: flex;
+  width: min(calc(100% - 2 * var(--df-home-gutter)), var(--df-home-content));
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 auto;
+  padding: 21px 0;
+}
+.df-home-footer::before, .df-home-footer::after {
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  width: clamp(45px, 8vw, 116px);
+  height: clamp(56px, 10vw, 150px);
+  background: url('/homepage/leaves.webp') no-repeat bottom left / contain;
+  content: "";
+  pointer-events: none;
+}
+.df-home-footer::before { left: 0; }
+.df-home-footer::after { right: 0; transform: scaleX(-1); }
+
+@media (min-width: 1280px) {
+  .df-home-intro { padding: 7px 0 139px 10px; }
+  .df-home-benefits > div { min-height: 90px; gap: 10px; padding: 10px; }
+  .df-home-benefits .df-home-icon { width: 48px; height: 48px; }
+  .df-home-benefits strong { font-size: 0.94rem; letter-spacing: -0.022em; }
+  .df-home-education-art {
+    position: absolute;
+    left: clamp(-138px, calc((1320px - 100vw) / 2), -10px);
+    bottom: -3px;
+    width: 610px;
+    max-width: none;
+    height: 163px;
+    margin: 0;
+    object-fit: fill;
+  }
+  .df-home-steps { min-height: 86px; }
+  .df-home-assurance { min-height: 94px; }
+}
+
+@media (max-width: 1100px) {
+  .df-home-workflow { column-gap: 22px; }
+  .df-home-benefits > div { gap: 8px; padding: 10px 8px; }
+  .df-home-benefits .df-home-icon { width: 36px; height: 36px; border-radius: 11px; }
+  .df-home-benefits .df-home-icon svg { width: 21px; height: 21px; }
+  .df-home-assurance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .df-home-assurance > div { border-left: 0; padding: 0; }
+}
+
+@media (max-width: 900px) {
+  .df-home-main { padding-top: 20px; }
+  .df-home-workflow { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "upload" "settings" "intro"; }
+  .df-home-workflow:has(.df-home-settings-panel) { grid-template-areas: "upload" "settings" "panel" "intro"; }
+  .df-home-intro h1 { font-size: clamp(1.65rem, 5vw, 2.45rem); }
+  .df-home-education-art { width: 100%; margin-left: 0; object-position: center; }
+  .df-home-steps { gap: 12px; padding: 14px; }
+  .df-home-steps li { padding: 0; gap: 8px; }
+  .df-home-step-arrow { display: none; }
+  .df-home-footer-inner { flex-wrap: wrap; justify-content: center; text-align: center; }
+}
+
+@media (max-width: 600px) {
+  .df-home-main { padding-bottom: 26px; }
+  .df-home-workflow { gap: 12px; }
+  .df-home-upload-card { border-radius: 23px; }
+  .df-home-upload-inner { padding: 17px 14px 15px; }
+  .df-home-upload-idle { gap: 13px; }
+  .df-home-upload-heading { flex-wrap: wrap; gap: 8px; }
+  .df-home-upload-heading .df-home-icon { width: 37px; height: 37px; border-radius: 12px; }
+  .df-home-upload-heading .df-home-icon svg { width: 21px; height: 21px; }
+  .df-home-upload-subtitle, .df-home-upload-privacy { font-size: 0.825rem; }
+  .df-home-settings-button { width: 100%; }
+  .df-home-benefits { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .df-home-benefits > div { border-radius: 14px; padding: 8px 11px; }
+  .df-home-steps, .df-home-assurance { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .df-home-steps li + li, .df-home-assurance > div { border-top: 1px solid #c3dcf7; padding-top: 11px; }
+  .df-home-step-arrow { display: block; transform: rotate(90deg); }
+}

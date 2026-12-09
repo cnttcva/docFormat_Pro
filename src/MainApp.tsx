@@ -11,6 +11,7 @@
 // - Hết 5 lượt: khóa và yêu cầu đăng ký bản quyền.
 
 import React, { useState, useEffect } from 'react';
+import './homepage.css';
 import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
 import { db } from './services/firebaseConfig';
 
@@ -51,6 +52,10 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
+  CloudUpload,
+  Files,
+  ShieldCheck,
   AlertTriangle,
   UploadCloud,
   X,
@@ -79,194 +84,99 @@ const PDF_CONVERTER_URL = `${PDF_HELPER_BASE_URL}convert-to-pdf`;
 const PDF_HEALTH_URL = `${PDF_HELPER_BASE_URL}health`;
 
 const HeroSection = () => (
-<section className="order-1 w-full px-1 py-4 sm:px-2 sm:py-6 lg:w-[calc(52%-0.75rem)]">
-    <div className="max-w-2xl text-left">
-      <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700">
-        <Sparkles className="h-4 w-4" />
-        Nền tảng chuẩn hóa văn bản
+  <section className="df-home-intro">
+    <div className="df-home-eyebrow">
+      <Sparkles aria-hidden="true" />
+      Nền tảng chuẩn hóa văn bản
+    </div>
+
+    <h1>
+      Chuẩn hóa văn bản hành chính
+      <span className="df-home-title-accent">
+        nhanh chóng, chính xác và <span className="df-home-title-mark">bảo mật</span>
+      </span>
+    </h1>
+
+    <p className="df-home-intro-description">
+      DocFormat Pro giúp nhà trường chuẩn hóa thể thức, phông chữ, khoảng cách,
+      trích yếu, chữ ký và văn bản kèm theo, đồng thời bảo toàn nội dung và
+      cấu trúc tài liệu gốc.
+    </p>
+
+    <div className="df-home-benefits">
+      <div>
+        <span className="df-home-icon"><FileCheck aria-hidden="true" /></span>
+        <p><strong>Đúng thể thức</strong><span>Theo quy định hiện hành</span></p>
       </div>
-
-<h1 className="mt-5 text-3xl font-black leading-[1.15] tracking-tight text-slate-900 sm:text-[34px] lg:text-[34px]">
-          Chuẩn hóa văn bản hành chính
-        <span className="mt-1 block text-blue-700">
-          nhanh chóng, chính xác và bảo mật
-        </span>
-      </h1>
-
-      <p className="mt-5 max-w-xl text-base font-medium leading-7 text-slate-600">
-        DocFormat Pro giúp nhà trường chuẩn hóa thể thức, phông chữ,
-        khoảng cách, trích yếu, chữ ký và văn bản kèm theo; đồng thời
-        bảo toàn nội dung và cấu trúc tài liệu gốc.
-      </p>
-
-      <div className="mt-8 grid gap-3 text-left sm:grid-cols-3">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-            <FileCheck className="h-5 w-5" />
-          </div>
-
-          <div>
-            <p className="text-sm font-extrabold text-slate-800">
-              Đúng thể thức
-            </p>
-            <p className="mt-1 text-xs font-medium text-slate-500">
-              Theo quy định hiện hành
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-            <FileText className="h-5 w-5" />
-          </div>
-
-          <div>
-            <p className="text-sm font-extrabold text-slate-800">
-              Bảo toàn nội dung
-            </p>
-            <p className="mt-1 text-xs font-medium text-slate-500">
-              Giữ nguyên ý nghĩa văn bản
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-            <LockKeyhole className="h-5 w-5" />
-          </div>
-
-          <div>
-            <p className="text-sm font-extrabold text-slate-800">
-              Xử lý an toàn
-            </p>
-            <p className="mt-1 text-xs font-medium text-slate-500">
-              Dữ liệu được bảo vệ
-            </p>
-          </div>
-        </div>
+      <div>
+        <span className="df-home-icon"><Files aria-hidden="true" /></span>
+        <p><strong>Bảo toàn nội dung</strong><span>Giữ nguyên ý nghĩa văn bản</span></p>
+      </div>
+      <div>
+        <span className="df-home-icon df-home-icon--safe"><LockKeyhole aria-hidden="true" /></span>
+        <p><strong>Xử lý an toàn</strong><span>Dữ liệu được bảo vệ</span></p>
       </div>
     </div>
+
+    <img
+      className="df-home-education-art"
+      src={`${import.meta.env.BASE_URL}homepage/education.webp`}
+      alt=""
+      width="960"
+      height="300"
+    />
   </section>
 );
 
-const HomeInformationSections = () => {
+const HomeInformationSections = () => (
+  <>
+    <ol className="df-home-steps" aria-label="Hướng dẫn sử dụng">
+      <li>
+        <span className="df-home-step-number" aria-hidden="true">1</span>
+        <span className="df-home-icon"><UploadCloud aria-hidden="true" /></span>
+        <p><strong>Tải văn bản</strong><span>Tải lên tệp .docx từ máy tính</span></p>
+        <ChevronRight className="df-home-step-arrow" aria-hidden="true" />
+      </li>
+      <li>
+        <span className="df-home-step-number" aria-hidden="true">2</span>
+        <span className="df-home-icon"><FileText aria-hidden="true" /></span>
+        <p><strong>Chọn loại văn bản</strong><span>Thiết lập mẫu và thông tin phù hợp</span></p>
+        <ChevronRight className="df-home-step-arrow" aria-hidden="true" />
+      </li>
+      <li>
+        <span className="df-home-step-number" aria-hidden="true">3</span>
+        <span className="df-home-icon"><FileCheck aria-hidden="true" /></span>
+        <p><strong>Chuẩn hóa và tải kết quả</strong><span>Nhận tệp đã chuẩn hóa theo quy chuẩn</span></p>
+      </li>
+    </ol>
 
-  return (
-    <>
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] sm:px-6">
-        <div className="grid gap-4 lg:grid-cols-3 lg:gap-0">
-          <div className="flex items-center gap-4 lg:border-r lg:border-slate-200 lg:px-5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700">
-              <UploadCloud className="h-6 w-6" />
-            </div>
-
-            <div>
-              <p className="text-sm font-extrabold text-slate-900">
-                1. Tải văn bản
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Tải lên tệp .docx từ máy tính
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 lg:border-r lg:border-slate-200 lg:px-7">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700">
-              <FileText className="h-6 w-6" />
-            </div>
-
-            <div>
-              <p className="text-sm font-extrabold text-slate-900">
-                2. Chọn loại văn bản
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Thiết lập mẫu và thông tin phù hợp
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 lg:px-7">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700">
-              <FileCheck className="h-6 w-6" />
-            </div>
-
-            <div>
-              <p className="text-sm font-extrabold text-slate-900">
-                3. Chuẩn hóa và tải kết quả
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Nhận tệp đã chuẩn hóa theo quy chuẩn
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="mt-7 rounded-2xl border border-blue-200 bg-blue-50/60 px-5 py-5 shadow-sm sm:px-6">
-        <div className="grid gap-5 lg:grid-cols-4 lg:items-center">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm">
-              <LockKeyhole className="h-6 w-6" />
-            </div>
-
-            <h2 className="text-lg font-black text-slate-900">
-              Cam kết an toàn
-            </h2>
-          </div>
-
-          <div className="flex items-start gap-3 lg:border-l lg:border-blue-200 lg:pl-6">
-            <UploadCloud className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
-
-            <div>
-              <p className="text-sm font-extrabold text-slate-900">
-                Xử lý trực tiếp trên thiết bị
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Không gửi dữ liệu lên máy chủ
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 lg:border-l lg:border-blue-200 lg:pl-6">
-            <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
-
-            <div>
-              <p className="text-sm font-extrabold text-slate-900">
-                Không lưu nội dung tài liệu
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Không lưu trữ hoặc chia sẻ dữ liệu
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 lg:border-l lg:border-blue-200 lg:pl-6">
-            <FileCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
-
-            <div>
-              <p className="text-sm font-extrabold text-slate-900">
-                Bảo toàn bảng biểu và định dạng
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Giữ nguyên cấu trúc và nội dung gốc
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-    </>
-  );
-};
+    <section className="df-home-assurance">
+      <h2><ShieldCheck aria-hidden="true" /> Cam kết an toàn</h2>
+      <div>
+        <CloudUpload aria-hidden="true" />
+        <p><strong>Xử lý trực tiếp trên thiết bị</strong><span>Không gửi dữ liệu lên máy chủ</span></p>
+      </div>
+      <div>
+        <LockKeyhole aria-hidden="true" />
+        <p><strong>Không lưu nội dung tài liệu</strong><span>Không lưu trữ hoặc chia sẻ dữ liệu</span></p>
+      </div>
+      <div>
+        <FileCheck aria-hidden="true" />
+        <p><strong>Bảo toàn bảng biểu và định dạng</strong><span>Giữ nguyên cấu trúc và nội dung gốc</span></p>
+      </div>
+    </section>
+  </>
+);
 
 const FooterSection = () => (
-  <footer className="relative z-10 border-t border-slate-200 bg-white/90">
-    <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-6 text-center sm:px-6 lg:flex-row lg:px-8 lg:text-left">
+  <footer className="df-home-footer">
+    <div className="df-home-footer-inner">
       <p className="text-sm font-bold text-slate-600">
         DocFormat <span className="text-blue-700">Pro</span> © 2026
       </p>
 
       <p className="text-xs font-medium text-slate-500">
-        Thiết kế và phát triển bởi Lại Cao Đằng - Đắk Lắk
+        Thiết kế và phát triển bởi Lại Cao Đằng – Đắk Lắk
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-500">
@@ -786,11 +696,7 @@ setTrialRemaining(nextRemaining);
   options.headerType === HeaderType.DEPARTMENT;
   const hasSelectedDocSymbol = Boolean(options.docSymbol);
   return (
-    <div className="min-h-screen bg-[#f4f7fb] text-slate-800 font-sans flex flex-col relative overflow-hidden selection:bg-violet-200 selection:text-violet-900">
-      <div className="absolute top-[-10%] left-[-10%] w-[600px] h-[600px] bg-violet-200/40 rounded-full blur-[100px] pointer-events-none z-0"></div>
-      <div className="absolute bottom-[-10%] right-[-5%] w-[700px] h-[700px] bg-cyan-100/40 rounded-full blur-[120px] pointer-events-none z-0"></div>
-      <div className="absolute top-[20%] right-[10%] w-[300px] h-[300px] bg-indigo-200/30 rounded-full blur-[80px] pointer-events-none z-0"></div>
-
+    <div className="df-home selection:bg-blue-100 selection:text-blue-900">
       <Header
         orgInfo={orgInfo}
         authStatus={authStatus}
@@ -798,12 +704,12 @@ setTrialRemaining(nextRemaining);
         setShowGuide={setShowGuide}
       />
 
-<main className="relative z-10 mx-auto w-full max-w-7xl flex-grow px-4 pb-10 pt-6 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-start gap-6">
+<main className="df-home-main">
+          <div className="df-home-workflow">
           <HeroSection />
 
         {!canUseApp && (
-          <div className="order-3 flex w-full flex-col items-center justify-center rounded-3xl border border-rose-100 bg-white/90 p-6 text-center shadow-xl shadow-rose-100/50 backdrop-blur-xl">
+          <div className="df-home-notice flex w-full flex-col items-center justify-center rounded-3xl border border-rose-100 bg-white/90 p-6 text-center shadow-xl shadow-rose-100/50 backdrop-blur-xl">
             <div
               className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 ${
                 authStatus === 'PENDING' ? 'bg-amber-50' : 'bg-rose-50'
@@ -846,7 +752,7 @@ setTrialRemaining(nextRemaining);
           </div>
         )}
         {licenseNotice?.status === 'EXPIRED' && (
-          <div className="order-3 flex w-full flex-col items-center justify-between gap-4 rounded-3xl border border-rose-200 bg-rose-50/90 p-5 shadow-lg shadow-rose-500/10 backdrop-blur-xl sm:flex-row">
+          <div className="df-home-notice flex w-full flex-col items-center justify-between gap-4 rounded-3xl border border-rose-200 bg-rose-50/90 p-5 shadow-lg shadow-rose-500/10 backdrop-blur-xl sm:flex-row">
     <div className="text-center sm:text-left">
       <h3 className="text-base font-black text-rose-800">
         Bản quyền của bạn đã hết hạn sử dụng chính thức
@@ -865,7 +771,7 @@ setTrialRemaining(nextRemaining);
   </div>
 )}
         {canUseApp && isTrialMode && licenseNotice?.status !== 'EXPIRED' && (
-          <div className="order-3 flex w-full flex-col items-center justify-between gap-4 rounded-3xl border border-amber-200 bg-amber-50/90 p-5 shadow-lg shadow-amber-100/50 backdrop-blur-xl sm:flex-row">
+          <div className="df-home-notice flex w-full flex-col items-center justify-between gap-4 rounded-3xl border border-amber-200 bg-amber-50/90 p-5 shadow-lg shadow-amber-100/50 backdrop-blur-xl sm:flex-row">
             <div className="text-center sm:text-left">
               <h3 className="text-base font-black text-amber-800">
                 Đang sử dụng bản dùng thử
@@ -889,63 +795,28 @@ setTrialRemaining(nextRemaining);
           </div>
         )}
 
-        {canUseApp && (
-          <div className="order-4 w-full">
-            <button
-              onClick={() => setShowSettings(!showSettings)}
-                  className={`ml-auto flex w-full items-center justify-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold shadow-sm transition-all duration-200 sm:w-auto ${
-  showSettings
-    ? 'border-red-800 bg-red-700 text-yellow-300 shadow-red-500/30 hover:bg-red-800'
-    : 'border-red-700 bg-red-600 text-yellow-300 shadow-red-500/20 hover:bg-red-700 hover:shadow-red-500/30'
-}`}
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span className="whitespace-nowrap">
-              Thiết lập thông số văn bản
-              </span>
-              {showSettings ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
-
-            {showSettings && (
-              <SettingsPanel
-                options={options}
-                setOptions={setOptions}
-                orgInfo={effectiveOrgInfo}
-                activeField={activeField}
-                isSearching={isSearching}
-                showDropdown={showDropdown}
-                suggestions={suggestions}
-                firebaseError={firebaseError}
-                dropdownRef={dropdownRef}
-                handleNameInput={handleNameInput}
-                handleSelectStaff={handleSelectStaff}
-              />
-            )}
-          </div>
-        )}
-
         <div
-          className={`relative order-2 w-full self-stretch overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-[0_16px_40px_rgba(15,23,42,0.08)] lg:w-[calc(48%-0.75rem)] ${
+          className={`df-home-upload-card ${
             !canUseApp ? 'opacity-50 pointer-events-none grayscale' : ''
           }`}
         >
-  <div className="absolute left-0 top-0 h-1 w-full bg-gradient-to-r from-blue-800 via-blue-600 to-cyan-400"></div>
+  <div className="df-home-card-accent"></div>
 
-  <div className="flex h-full flex-col space-y-4 p-5 sm:p-6">
+  <div className="df-home-upload-inner">
             {!file && (
-              <div className="space-y-4 animate-fadeIn">
-                <div className="flex items-start justify-between gap-4">
+              <div className="df-home-upload-idle">
+                <div className="df-home-upload-heading">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                    <div className="df-home-icon">
                       <UploadCloud className="h-5 w-5" />
                     </div>
 
                     <div>
-                      <h2 className="text-lg font-extrabold text-slate-900">
+                      <h2 className="df-home-upload-title">
                         Tải lên văn bản cần chuẩn hóa
                       </h2>
 
-                      <p className="mt-1 text-sm font-medium text-slate-500">
+                      <p className="df-home-upload-subtitle">
                         Hỗ trợ tệp Microsoft Word (.docx)
                       </p>
                     </div>
@@ -956,13 +827,13 @@ setTrialRemaining(nextRemaining);
                   />
                 </div>
 
-<div className="rounded-2xl border border-dashed border-blue-200 bg-slate-50/70 p-2 transition-all duration-200 hover:border-blue-400 hover:bg-blue-50/40">
+<div className="df-home-upload-dropzone">
                   <Dropzone
                     onFileSelect={handleFileSelect}
                     disabled={isUploadDisabled || !canUseApp || !hasSelectedHeaderType || !hasSelectedDocSymbol}
                   />
                 </div>
-<div className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-700">
+<div className="df-home-upload-privacy">
                   <LockKeyhole className="h-4 w-4" />
                   Dữ liệu được xử lý trực tiếp trên thiết bị
                 </div>
@@ -1130,6 +1001,38 @@ setTrialRemaining(nextRemaining);
             )}
           </div>
         </div>
+        {canUseApp && (
+          <div className="df-home-settings">
+            <button
+              onClick={() => setShowSettings(!showSettings)}
+                  className="df-home-settings-button"
+              aria-expanded={showSettings}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span className="whitespace-nowrap">
+              Thiết lập thông số văn bản
+              </span>
+              {showSettings ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+          </div>
+        )}
+        {canUseApp && showSettings && (
+          <div className="df-home-settings-panel">
+              <SettingsPanel
+                options={options}
+                setOptions={setOptions}
+                orgInfo={effectiveOrgInfo}
+                activeField={activeField}
+                isSearching={isSearching}
+                showDropdown={showDropdown}
+                suggestions={suggestions}
+                firebaseError={firebaseError}
+                dropdownRef={dropdownRef}
+                handleNameInput={handleNameInput}
+                handleSelectStaff={handleSelectStaff}
+              />
+          </div>
+        )}
         </div>
       <HomeInformationSections />
 </main>
