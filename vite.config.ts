@@ -10,12 +10,12 @@ export default defineConfig(({ mode }) => {
 
    server: {
   port: 3000,
+  strictPort: true,
   host: '0.0.0.0',
   proxy: {
     '/VB/api': {
-      target: 'https://docformatpro.com',
+      target: 'http://127.0.0.1:8787',
       changeOrigin: true,
-      secure: false,
     },
   },
 },

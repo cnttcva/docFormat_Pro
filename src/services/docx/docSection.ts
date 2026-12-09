@@ -1,5 +1,5 @@
 // File: src/services/docx/docSection.ts
-import { W_NS, TWIPS_PER_CM, getNodes, getOrCreate, setAttr } from '../docUtils';
+import { W_NS, TWIPS_PER_CM, getNodes, getOrCreate, setAttr } from './docxXmlUtils';
 
 const getLocalName = (node: Node): string => {
   const name = (node as Element).localName || node.nodeName || '';
@@ -50,26 +50,157 @@ export const cmToTwips = (cm: number): string => {
   return String(Math.round(cm * TWIPS_PER_CM));
 };
 
-const applyPortraitA4MarginsToSectPr = (sectPr: Element, opts: any): void => {
-  const pgSz = getOrCreate(sectPr, 'w:pgSz');
-  setAttr(pgSz, 'w', '11906');
-  setAttr(pgSz, 'h', '16838');
-  setAttr(pgSz, 'orient', 'portrait');
+const applyA4MarginsPreservingOrientationToSectPr = (
+  sectPr: Element,
+  opts: any
+): void => {
+  const existingPgSz = Array.from(
+    sectPr.getElementsByTagNameNS(
+      W_NS,
+      'pgSz'
+    )
+  )[0];
 
-  const pgMar = getOrCreate(sectPr, 'w:pgMar');
-  setAttr(pgMar, 'top', cmToTwips(getMarginCm(opts, 'top', 2)));
-  setAttr(pgMar, 'bottom', cmToTwips(getMarginCm(opts, 'bottom', 2)));
-  setAttr(pgMar, 'left', cmToTwips(getMarginCm(opts, 'left', 3)));
-  setAttr(pgMar, 'right', cmToTwips(getMarginCm(opts, 'right', 1.5)));
-  setAttr(pgMar, 'header', '708');
+  const existingOrient =
+    getAttrVal(
+      existingPgSz,
+      'orient'
+    );
+
+  const existingWidth = Number(
+    getAttrVal(
+      existingPgSz,
+      'w'
+    ) || '0'
+  );
+
+  const existingHeight = Number(
+    getAttrVal(
+      existingPgSz,
+      'h'
+    ) || '0'
+  );
+
+  const isLandscape =
+    existingOrient === 'landscape' ||
+    (
+      existingWidth > 0 &&
+      existingHeight > 0 &&
+      existingWidth > existingHeight
+    );
+
+  const pgSz =
+    getOrCreate(
+      sectPr,
+      'w:pgSz'
+    );
+
+  setAttr(
+    pgSz,
+    'w',
+    isLandscape
+      ? '16838'
+      : '11906'
+  );
+
+  setAttr(
+    pgSz,
+    'h',
+    isLandscape
+      ? '11906'
+      : '16838'
+  );
+
+  setAttr(
+    pgSz,
+    'orient',
+    isLandscape
+      ? 'landscape'
+      : 'portrait'
+  );
+
+  const pgMar =
+    getOrCreate(
+      sectPr,
+      'w:pgMar'
+    );
+
+  setAttr(
+    pgMar,
+    'top',
+    cmToTwips(
+      getMarginCm(
+        opts,
+        'top',
+        2
+      )
+    )
+  );
+
+  setAttr(
+    pgMar,
+    'bottom',
+    cmToTwips(
+      getMarginCm(
+        opts,
+        'bottom',
+        2
+      )
+    )
+  );
+
+  setAttr(
+    pgMar,
+    'left',
+    cmToTwips(
+      getMarginCm(
+        opts,
+        'left',
+        3
+      )
+    )
+  );
+
+  setAttr(
+    pgMar,
+    'right',
+    cmToTwips(
+      getMarginCm(
+        opts,
+        'right',
+        1.5
+      )
+    )
+  );
+
+  // Số trang nằm trong Header, cách mép trên 10 mm.
+  // 1 cm ≈ 567 twips.
+  setAttr(pgMar, 'header', '567');
+
+  // Giữ khoảng cách Footer hiện tại cho các nội dung Footer
+  // không phải số trang.
   setAttr(pgMar, 'footer', '708');
   setAttr(pgMar, 'gutter', '0');
 
-  const cols = getOrCreate(sectPr, 'w:cols');
+  const cols =
+    getOrCreate(
+      sectPr,
+      'w:cols'
+    );
+
   setAttr(cols, 'space', '708');
 
-  const docGrid = getOrCreate(sectPr, 'w:docGrid');
-  setAttr(docGrid, 'linePitch', '360');
+  const docGrid =
+    getOrCreate(
+      sectPr,
+      'w:docGrid'
+    );
+
+  setAttr(
+    docGrid,
+    'linePitch',
+    '360'
+  );
 };
 
 export const forceFinalPageMargins = (doc: Document, opts: any): void => {
@@ -84,23 +215,52 @@ export const forceFinalPageMargins = (doc: Document, opts: any): void => {
     sectPrs = [sectPr];
   }
 
-  // Ép tất cả section hiện có về A4 dọc/lề chuẩn.
-  // Nếu tài liệu có phần kèm theo landscape, docxService.ts sẽ gán lại landscape cho section cuối sau đó.
+  const sectionCountBeforeNormalization =
+    sectPrs.length;
+
+  // Chuẩn hóa khổ A4 và lề cho từng Section,
+  // nhưng phải giữ nguyên hướng dọc/ngang của tài liệu gốc.
   sectPrs.forEach(sectPr => {
-    applyPortraitA4MarginsToSectPr(sectPr, opts);
+    applyA4MarginsPreservingOrientationToSectPr(
+      sectPr,
+      opts
+    );
   });
 
   // Đảm bảo body luôn có sectPr cuối cùng.
-  const hasBodyLevelSectPr = sectPrs.some(sectPr => sectPr.parentNode === currentBody);
+  const hasBodyLevelSectPr =
+    sectPrs.some(
+      sectPr =>
+        sectPr.parentNode === currentBody
+    );
 
   if (!hasBodyLevelSectPr) {
-    const finalSectPr = doc.createElementNS(W_NS, 'w:sectPr');
-    currentBody.appendChild(finalSectPr);
-    applyPortraitA4MarginsToSectPr(finalSectPr, opts);
+    const finalSectPr =
+      doc.createElementNS(
+        W_NS,
+        'w:sectPr'
+      );
+
+    currentBody.appendChild(
+      finalSectPr
+    );
+
+    applyA4MarginsPreservingOrientationToSectPr(
+      finalSectPr,
+      opts
+    );
   }
 
-  // Sửa lỗi Word tạo khoảng trắng/trang trắng do section break ẩn ở giữa văn bản.
-  removeEmptyNonPageSectionParagraphs(doc);
+  // Tài liệu có nhiều Section có thể chủ động chuyển
+  // dọc → ngang → dọc để trình bày bảng rộng.
+  // Không được xóa các Section break đó.
+  if (
+    sectionCountBeforeNormalization <= 1
+  ) {
+    removeEmptyNonPageSectionParagraphs(
+      doc
+    );
+  }
 };
 
 export const removeChildrenByLocalName = (el: Element, names: string[]): void => {

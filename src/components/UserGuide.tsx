@@ -145,10 +145,10 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
                   HƯỚNG DẪN SỬ DỤNG
                 </h2>
                 <p className="mt-1 text-xs font-bold uppercase tracking-[0.2em] text-cyan-100">
-                  DOCFORMAT PRO V10.0 ULTIMATE
+                  DOCFORMAT PRO - CẬP NHẬT MỚI NHẤT
                 </p>
                 <p className="mt-3 max-w-2xl text-sm font-medium leading-6 text-indigo-50">
-                  Hướng dẫn nhanh cách cài đặt, đăng ký bản quyền, chuẩn hóa văn bản và tải PDF bằng PDF Helper.
+                  Hướng dẫn đăng ký dùng thử / bản quyền, chọn đúng loại văn bản, chuẩn hóa tài liệu, tải DOCX và xử lý PDF theo trạng thái hiện tại của ứng dụng.
                 </p>
               </div>
             </div>
@@ -172,8 +172,8 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
             </div>
 
             <p className="text-[15px] font-medium leading-7 text-slate-600">
-              DocFormat Pro giúp chuyển tài liệu Word cũ, sai định dạng hoặc chưa thống nhất
-              thành văn bản hành chính chuẩn form. Người dùng chỉ cần làm theo các bước bên dưới.
+              DocFormat Pro giúp chuẩn hóa thể thức văn bản hành chính, văn bản nhà trường và văn bản Đảng/Chi bộ.
+              Người dùng cần chọn đúng loại văn bản trước khi tải tài liệu gốc để hệ thống áp dụng đúng quy tắc định dạng.
             </p>
           </div>
 
@@ -181,13 +181,17 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
             {/* 1 */}
             <SectionCard
               icon={<Monitor className="h-6 w-6" />}
-              title="1. Cài ứng dụng docFormat Pro ra màn hình Desktop"
+              title="1. Truy cập và cài ứng dụng docFormat Pro ra màn hình Desktop"
               accent="from-violet-500 to-indigo-600"
             >
               <StepBox
                 number="1"
                 title="Mở docFormat Pro bằng Chrome hoặc Edge"
-                desc="Mở đường link docFormat Pro do quản trị viên cung cấp."
+                desc={
+                  <>
+                    Truy cập địa chỉ <CodeText>https://docformatpro.com/VB/</CodeText> hoặc đường link do quản trị viên cung cấp.
+                  </>
+                }
               />
 
               <StepBox
@@ -204,50 +208,58 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
               <StepBox
                 number="3"
                 title="Từ lần sau mở bằng biểu tượng Desktop"
-                desc="Sau khi cài, ngoài màn hình Desktop sẽ có biểu tượng docFormat Pro. Người dùng chỉ cần bấm biểu tượng đó để mở ứng dụng."
+                desc="Sau khi cài, ngoài màn hình Desktop sẽ có biểu tượng docFormat Pro. Người dùng có thể mở ứng dụng trực tiếp từ biểu tượng này."
               />
             </SectionCard>
 
             {/* 2 */}
             <SectionCard
               icon={<ShieldCheck className="h-6 w-6" />}
-              title="2. Đăng ký và kiểm tra bản quyền thiết bị"
+              title="2. Đăng ký dùng thử / bản quyền"
               accent="from-emerald-500 to-teal-600"
             >
               <CheckLine>
-                Nếu thiết bị chưa được cấp phép, ứng dụng sẽ hiện cửa sổ đăng ký bản quyền.
+                Nếu thiết bị chưa có bản quyền, ứng dụng sẽ yêu cầu người dùng đăng ký dùng thử hoặc đăng ký bản quyền trước khi sử dụng.
               </CheckLine>
               <CheckLine>
-                Chọn đúng đơn vị trường học, nhập tên thiết bị và tên người sử dụng.
+                Người dùng cần nhập đúng <b>số điện thoại / Zalo</b> và <b>Mã đơn vị / School ID</b> theo hướng dẫn của quản trị viên.
               </CheckLine>
               <CheckLine>
-                Sau khi gửi yêu cầu, chờ Admin duyệt. Khi được duyệt, bấm <b>Kiểm tra trạng thái cấp phép</b>.
+                Hệ thống sẽ kiểm tra trạng thái dùng thử hoặc bản quyền theo dữ liệu đã đăng ký, không cấp lại trùng lặp cho cùng thông tin đăng ký.
               </CheckLine>
               <CheckLine>
-                Nếu thiết bị bị thu hồi hoặc trường bị khóa, ứng dụng sẽ tự khóa lại theo trạng thái bản quyền.
+                Khi hết lượt dùng thử hoặc hết hạn bản quyền, người dùng cần liên hệ quản trị viên để được cấp mới hoặc gia hạn.
               </CheckLine>
             </SectionCard>
 
             {/* 3 */}
             <SectionCard
               icon={<Settings2 className="h-6 w-6" />}
-              title="3. Tinh chỉnh thông số trước khi chuẩn hóa"
+              title="3. Chọn loại văn bản và tinh chỉnh thông số trước khi chuẩn hóa"
               accent="from-blue-500 to-cyan-500"
             >
+              <div className="flex flex-wrap gap-2">
+                <SoftBadge>Văn bản hành chính</SoftBadge>
+                <SoftBadge>Văn bản Đảng / Chi bộ</SoftBadge>
+                <SoftBadge>Biên bản</SoftBadge>
+                <SoftBadge>Công văn</SoftBadge>
+                <SoftBadge>Quyết định</SoftBadge>
+              </div>
+
               <CheckLine>
-                Chọn mẫu văn bản: Nhà trường, Chi bộ Đảng, Tổ chuyên môn hoặc không chèn thêm.
+                Trước khi tải tài liệu gốc, người dùng phải chọn đúng loại văn bản cần định dạng.
               </CheckLine>
               <CheckLine>
-                Nếu là <b>Công văn</b>, nhập phần trích yếu để hệ thống trình bày đúng thể thức.
+                Nếu chọn <b>Công văn</b>, cần nhập hoặc kiểm tra phần trích yếu để hệ thống trình bày đúng thể thức.
               </CheckLine>
               <CheckLine>
-                Nếu là <b>Biên bản</b>, nhập họ tên Chủ tọa và Thư ký để tạo đúng hai vùng chữ ký.
+                Nếu chọn <b>Biên bản</b>, cần nhập họ tên Chủ tọa và Thư ký để hệ thống tạo đúng vùng chữ ký.
               </CheckLine>
               <CheckLine>
-                Nếu là <b>Quyết định</b>, chọn đúng loại văn bản nhà trường hoặc Chi bộ để hệ thống định dạng đúng mẫu.
+                Nếu chọn <b>Quyết định</b>, cần chọn đúng nhóm văn bản nhà trường hoặc Chi bộ để hệ thống áp dụng đúng mẫu trình bày.
               </CheckLine>
               <CheckLine>
-                Nhập chức vụ, họ tên người ký hoặc người duyệt. Ứng dụng sẽ tự ghi nhớ cho lần sau.
+                Sau khi bấm <b>Xử lý file khác</b>, các lựa chọn sẽ quay về trạng thái ban đầu; người dùng cần chọn lại loại văn bản trước khi tải file mới.
               </CheckLine>
             </SectionCard>
 
@@ -260,37 +272,36 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
               <StepBox
                 number="1"
                 title="Tải file Word gốc lên"
-                desc="Kéo thả hoặc chọn file Word cần chuẩn hóa. Nên dùng file .docx để có kết quả tốt nhất."
+                desc="Sau khi chọn loại văn bản, kéo thả hoặc chọn file Word cần chuẩn hóa. Nên dùng file .docx để có kết quả tốt nhất."
               />
 
               <StepBox
                 number="2"
-                title="Bấm Thực hiện chuẩn hóa AI"
-                desc="Ứng dụng sẽ xử lý bố cục, font chữ, căn lề, bảng biểu, tiêu đề, nơi nhận, chữ ký và các phần đặc biệt."
+                title="Chờ hệ thống xử lý"
+                desc="Ứng dụng sẽ phân tích và chuẩn hóa bố cục, font chữ, căn lề, bảng biểu, tiêu đề, nơi nhận, chữ ký và các phần đặc biệt."
               />
 
               <StepBox
                 number="3"
                 title="Xem lại kết quả"
-                desc="Có thể xem Bản gốc, Soi chiếu song song và Bản chuẩn hóa trước khi tải về."
+                desc="Có thể xem Bản gốc, Soi chiếu song song và Bản chuẩn hóa trước khi tải về. Nên rà soát kỹ tên cơ quan, địa danh, nơi nhận, phần ký và nội dung chính."
               />
             </SectionCard>
 
-            {/* 5 PDF HELPER SIMPLE */}
+            {/* 5 PDF CURRENT STATUS */}
             <SectionCard
               icon={<FileDown className="h-6 w-6" />}
-              title="5. Muốn tải PDF thì cần bật docFormat PDF Helper"
+              title="5. Tải kết quả DOCX và xử lý PDF"
               accent="from-rose-500 to-orange-500"
             >
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                   <div>
-                    <p className="font-black">Giải thích dễ hiểu</p>
+                    <p className="font-black">Trạng thái hiện tại</p>
                     <p className="mt-1 text-[13px] leading-5">
-                      Nút <b>Tải DOCX</b> dùng trực tiếp trong ứng dụng. Nhưng nút <b>Tải PDF</b> cần một
-                      “bộ hỗ trợ nhỏ” chạy trên máy tính, gọi là <b>docFormat PDF Helper</b>. Bộ hỗ trợ này dùng
-                      LibreOffice để chuyển Word thành PDF ngay trên máy, không cần thuê máy chủ.
+                      Nút <b>Tải DOCX</b> là chức năng tải file chính và đang hoạt động. Nút <b>Tải PDF</b> hiện đang xây dựng;
+                      khi bấm vào nút này, hệ thống sẽ hiển thị thông báo <b>“Chức năng đang xây dựng”</b>.
                     </p>
                   </div>
                 </div>
@@ -299,44 +310,40 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
               <div className="grid gap-3 sm:grid-cols-2">
                 <SimplePdfStep
                   icon={<Download className="h-5 w-5" />}
-                  title="Việc 1: Cài LibreOffice"
+                  title="Việc 1: Tải DOCX"
                   desc={
                     <>
-                      Cài LibreOffice một lần trên máy tính. Đây là phần mềm miễn phí, giúp chuyển file Word sang PDF.
-                      Sau khi cài xong, không cần mở LibreOffice.
+                      Sau khi kiểm tra bản chuẩn hóa, bấm <b>Tải DOCX</b> để tải file Word đã được định dạng về máy.
+                    </>
+                  }
+                />
+
+                <SimplePdfStep
+                  icon={<FileDown className="h-5 w-5" />}
+                  title="Việc 2: Bấm Tải PDF nếu cần kiểm tra"
+                  desc={
+                    <>
+                      Khi bấm <b>Tải PDF</b>, ứng dụng sẽ thông báo <b>“Chức năng đang xây dựng”</b>. Đây là trạng thái đúng hiện nay, không phải lỗi.
                     </>
                   }
                 />
 
                 <SimplePdfStep
                   icon={<FolderOpen className="h-5 w-5" />}
-                  title="Việc 2: Mở thư mục pdf-converter"
+                  title="Việc 3: Xuất PDF tạm thời bằng Word"
                   desc={
                     <>
-                      Trong bộ cài docFormat Pro, mở thư mục <CodeText>pdf-converter</CodeText>.
-                      Đây là thư mục chứa công cụ hỗ trợ xuất PDF.
-                    </>
-                  }
-                />
-
-                <SimplePdfStep
-                  icon={<MousePointerClick className="h-5 w-5" />}
-                  title="Việc 3: Bấm file START_PDF_HELPER.bat"
-                  desc={
-                    <>
-                      Bấm đúp file <CodeText>START_PDF_HELPER.bat</CodeText>.
-                      Nếu cửa sổ màu đen hiện dòng <b>docFormat PDF Helper đang chạy</b> là đã thành công.
+                      Mở file DOCX bằng Microsoft Word, sau đó chọn <b>File → Save As</b> hoặc <b>Export → PDF</b> để xuất PDF thủ công.
                     </>
                   }
                 />
 
                 <SimplePdfStep
                   icon={<Power className="h-5 w-5" />}
-                  title="Việc 4: Không đóng cửa sổ đó"
+                  title="Việc 4: Không dùng PDF Helper cũ"
                   desc={
                     <>
-                      Trong lúc dùng nút <b>Tải PDF</b>, hãy để cửa sổ PDF Helper mở.
-                      Nếu đóng cửa sổ đó, chức năng tải PDF sẽ không hoạt động.
+                      Hiện tại người dùng không cần mở <CodeText>PDF Helper</CodeText> hoặc chạy file hỗ trợ PDF. Chức năng PDF sẽ được cập nhật sau.
                     </>
                   }
                 />
@@ -346,11 +353,9 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
                 <div className="flex items-start gap-3">
                   <Globe2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                   <div>
-                    <p className="font-black">Cách kiểm tra nhanh</p>
+                    <p className="font-black">Cách hiểu đúng</p>
                     <p className="mt-1 text-[13px] leading-5">
-                      Mở trình duyệt và nhập <CodeText>http://localhost:8787</CodeText>.
-                      Nếu thấy dòng <CodeText>"ok": true</CodeText> và <CodeText>"libreOfficeDetected": true</CodeText>
-                      thì máy đã sẵn sàng tải PDF.
+                      DocFormat Pro hiện ưu tiên xuất file <b>DOCX</b>. File PDF sẽ được bổ sung sau; trong thời gian chờ cập nhật, người dùng xuất PDF từ Microsoft Word.
                     </p>
                   </div>
                 </div>
@@ -362,7 +367,7 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
                   Người dùng chỉ cần nhớ ngắn gọn
                 </p>
                 <p className="text-[13px] leading-6 text-slate-600">
-                  Muốn tải PDF: <b>Cài LibreOffice</b> → <b>Bấm START_PDF_HELPER.bat</b> → <b>Để cửa sổ đó mở</b> → <b>Quay lại docFormat Pro bấm Tải PDF</b>.
+                  Muốn có file PDF: <b>Tải DOCX</b> → <b>Mở bằng Microsoft Word</b> → <b>Save As hoặc Export PDF</b>.
                 </p>
               </div>
             </SectionCard>
@@ -370,20 +375,20 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
             {/* 6 ERROR */}
             <SectionCard
               icon={<AlertTriangle className="h-6 w-6" />}
-              title="6. Nếu không tải được PDF thì làm gì?"
+              title="6. Nếu gặp lỗi hoặc chưa tải được PDF thì làm gì?"
               accent="from-amber-500 to-red-500"
             >
               <CheckLine>
-                Nếu báo <b>không kết nối được PDF Helper</b>: mở thư mục <CodeText>pdf-converter</CodeText> và chạy lại <CodeText>START_PDF_HELPER.bat</CodeText>.
+                Nếu không bấm được nút tải tài liệu, hãy kiểm tra lại xem đã chọn loại văn bản cần định dạng chưa.
               </CheckLine>
               <CheckLine>
-                Nếu báo <b>chưa tìm thấy LibreOffice</b>: cài LibreOffice rồi chạy lại PDF Helper.
+                Nếu bấm <b>Tải PDF</b> nhưng không có file PDF, đây không phải lỗi. Chức năng PDF đang xây dựng và hệ thống sẽ hiển thị thông báo <b>“Chức năng đang xây dựng”</b>.
               </CheckLine>
               <CheckLine>
-                Nếu trình duyệt hỏi quyền truy cập dịch vụ trên thiết bị: bấm <b>Cho phép</b>.
+                Nếu chỉ cần file Word đã chuẩn hóa, bấm <b>Tải DOCX</b>; chức năng này đang hoạt động và không cần công cụ hỗ trợ PDF.
               </CheckLine>
               <CheckLine>
-                Nếu chỉ cần file Word đã chuẩn hóa, bấm <b>Tải DOCX</b>; chức năng này không cần PDF Helper.
+                Nếu văn bản sau xử lý chưa đúng, hãy kiểm tra lại loại văn bản đã chọn, thông tin đơn vị, địa danh, nơi nhận và cấu trúc file gốc.
               </CheckLine>
             </SectionCard>
 
@@ -406,7 +411,7 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
                   <FileDown className="mb-2 h-5 w-5 text-rose-600" />
                   <p className="font-black text-rose-800">Tải PDF</p>
                   <p className="mt-1 text-xs text-rose-700">
-                    Cần PDF Helper đang chạy.
+                    Chức năng đang xây dựng.
                   </p>
                 </div>
 
@@ -414,7 +419,7 @@ export function UserGuide({ isOpen, onClose }: UserGuideProps) {
                   <RefreshCw className="mb-2 h-5 w-5 text-indigo-600" />
                   <p className="font-black text-indigo-800">Xử lý file khác</p>
                   <p className="mt-1 text-xs text-indigo-700">
-                    Quay lại để tải tài liệu mới.
+                    Quay lại trạng thái ban đầu để tải tài liệu mới.
                   </p>
                 </div>
               </div>

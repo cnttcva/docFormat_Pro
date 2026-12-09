@@ -5,6 +5,10 @@ import {
   forceBoldNode,
   forceParagraphBold
 } from '../docUtils';
+import {
+  isPartyCell,
+  isSchoolPartyCommittee,
+} from '../partyOrganizationService';
 
 const HARD_CHI_BO_AUTHORITY_COMMAND_TEXT = 'CẤP ỦY CHI BỘ QUYẾT ĐỊNH';
 const HARD_CHI_BO_AUTHORITY_COMMAND_TEXT_NORMALIZED = 'CAP UY CHI BO QUYET DINH';
@@ -95,11 +99,48 @@ const isDangUySchoolDecision = (
   doc: Document,
   docType: string = ''
 ): boolean => {
-  const type = normalizeForDetect(docType || '');
-  const headerType = normalizeForDetect(String(options?.headerType || ''));
-  const specialType = normalizeForDetect(String(options?.specialDocumentType || ''));
-  const templateType = normalizeForDetect(String(options?.templateType || ''));
-  const optionDocType = normalizeForDetect(String(options?.docType || ''));
+  const type = normalizeForDetect(
+    docType || ''
+  );
+
+  const headerType = normalizeForDetect(
+    String(options?.headerType || '')
+  );
+
+  const specialType = normalizeForDetect(
+    String(options?.specialDocumentType || '')
+  );
+
+  const templateType = normalizeForDetect(
+    String(options?.templateType || '')
+  );
+
+  const optionDocType = normalizeForDetect(
+    String(options?.docType || '')
+  );
+
+  const partyOrganizationName = String(
+    options?.orgInfo?.partyCell ||
+    options?.partyOrgInfo?.partyCell ||
+    options?.partyCell ||
+    ''
+  );
+
+  if (
+    isSchoolPartyCommittee(
+      partyOrganizationName
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    isPartyCell(
+      partyOrganizationName
+    )
+  ) {
+    return false;
+  }
 
   if (
     options?.isDangUySchoolDecision === true ||
@@ -119,18 +160,33 @@ const isDangUySchoolDecision = (
   }
 
   const body = getBody(doc);
-  if (!body) return false;
 
-  const sampleText = getDirectBodyBlocks(body)
+  if (!body) {
+    return false;
+  }
+
+  const sampleText = getDirectBodyBlocks(
+    body
+  )
     .slice(0, 50)
     .map(block => getText(block))
     .join(' ');
 
-  const t = normalizeForDetect(sampleText);
+  const normalizedSampleText =
+    normalizeForDetect(
+      sampleText
+    );
+
   return (
-    isSchoolLevelPartyOrganization(sampleText) ||
-    t.includes('TRUONG PTTH') ||
-    t.includes('TRUONG THPT')
+    isSchoolLevelPartyOrganization(
+      sampleText
+    ) ||
+    normalizedSampleText.includes(
+      'TRUONG PTTH'
+    ) ||
+    normalizedSampleText.includes(
+      'TRUONG THPT'
+    )
   );
 };
 
@@ -139,73 +195,89 @@ const isQuyetDinhChiBo = (
   docType: string,
   doc: Document
 ): boolean => {
-  const type = normalizeForDetect(docType || '');
-  const headerType = normalizeForDetect(String(options?.headerType || ''));
-  const specialType = normalizeForDetect(String(options?.specialDocumentType || ''));
-  const templateType = normalizeForDetect(String(options?.templateType || ''));
+  const type =
+    normalizeForDetect(
+      docType || ''
+    );
 
-  const documentText = doc ? normalizeForDetect(doc.documentElement?.textContent || '') : '';
-
-const declaredDocTypeText = `${type} ${specialType} ${templateType}`;
-
-const isExplicitNonDecisionDocument =
-  declaredDocTypeText.includes('BAO CAO') ||
-  declaredDocTypeText.includes('KE HOACH') ||
-  declaredDocTypeText.includes('CHUONG TRINH') ||
-  declaredDocTypeText.includes('NGHI QUYET') ||
-  declaredDocTypeText.includes('THONG BAO') ||
-  declaredDocTypeText.includes('KET LUAN') ||
-  declaredDocTypeText.includes('TO TRINH') ||
-  declaredDocTypeText.includes('BIEN BAN');
-
-if (isExplicitNonDecisionDocument) {
-  return false;
-}
-
-const isDecisionDocument =
-  type.includes('QUYET DINH') ||
-  specialType.includes('QUYET DINH') ||
-  templateType.includes('QUYET DINH') ||
-  documentText.includes('QUYET DINH');
-
-if (!isDecisionDocument) {
-  return false;
-}
-
-  const hasPartyContext =
-    options?.isChiBoDecision === true ||
-    options?.isPartyDecision === true ||
-    options?.isPartySchoolDecision === true ||
-    headerType.includes('PARTY') ||
-    headerType.includes('DANG') ||
-    headerType.includes('CHI BO') ||
-    specialType.includes('CHI BO') ||
-    specialType.includes('CAP UY CHI BO') ||
-    specialType.includes('DANG') ||
-    templateType.includes('CHI BO') ||
-    templateType.includes('CAP UY CHI BO') ||
-    templateType.includes('DANG') ||
-    type.includes('CHI BO') ||
-    type.includes('CAP UY CHI BO') ||
-    type.includes('DANG');
-
-  if (hasPartyContext) {
-    return true;
-  }
-
-  if (doc) {
-    const allText = normalizeForDetect(doc.documentElement?.textContent || '');
-    return (
-      allText.includes('QUYET DINH') &&
-      (
-        allText.includes('CHI BO') ||
-        allText.includes('CAP UY CHI BO') ||
-        allText.includes('DANG CONG SAN VIET NAM')
+  const specialType =
+    normalizeForDetect(
+      String(
+        options?.specialDocumentType || ''
       )
     );
+
+  const templateType =
+    normalizeForDetect(
+      String(
+        options?.templateType || ''
+      )
+    );
+
+  const declaredDocTypeText =
+    `${type} ${specialType} ${templateType}`;
+
+  /**
+   * Module Party chỉ xử lý Quyết định.
+   * Các loại văn bản Party khác phải tiếp tục
+   * sử dụng luồng chữ ký Party mặc định.
+   */
+  const isExplicitNonDecisionDocument =
+    declaredDocTypeText.includes(
+      'BAO CAO'
+    ) ||
+    declaredDocTypeText.includes(
+      'KE HOACH'
+    ) ||
+    declaredDocTypeText.includes(
+      'CHUONG TRINH'
+    ) ||
+    declaredDocTypeText.includes(
+      'NGHI QUYET'
+    ) ||
+    declaredDocTypeText.includes(
+      'THONG BAO'
+    ) ||
+    declaredDocTypeText.includes(
+      'KET LUAN'
+    ) ||
+    declaredDocTypeText.includes(
+      'TO TRINH'
+    ) ||
+    declaredDocTypeText.includes(
+      'BIEN BAN'
+    );
+
+  if (isExplicitNonDecisionDocument) {
+    return false;
   }
 
-  return false;
+  const documentText =
+    normalizeForDetect(
+      doc.documentElement?.textContent || ''
+    );
+
+  /**
+   * Nhánh PARTY đã được router khóa từ đầu.
+   *
+   * Tại đây chỉ xác định loại văn bản có phải
+   * Quyết định hay không; tuyệt đối không quét
+   * CHI BỘ, ĐẢNG ỦY hoặc HeaderType để chọn lại nhánh.
+   */
+  return (
+    type.includes(
+      'QUYET DINH'
+    ) ||
+    specialType.includes(
+      'QUYET DINH'
+    ) ||
+    templateType.includes(
+      'QUYET DINH'
+    ) ||
+    documentText.includes(
+      'QUYET DINH'
+    )
+  );
 };
 
 const isMainDecisionTitleLine = (text: string): boolean => {
@@ -766,7 +838,7 @@ const resolveBodyLineTwips = (options: any): string => {
     .map(toNumber)
     .find(value => value !== null && value > 0);
 
-  const effective = lineMultiple && lineMultiple > 0 ? lineMultiple : 1.15;
+  const effective = lineMultiple && lineMultiple > 0 ? lineMultiple : 1.0;
   return String(Math.round(effective * 240));
 };
 
@@ -1000,7 +1072,24 @@ const splitChiBoHeaderLines = (chiBoText: string): string[] => {
     .trim();
 
   if (!clean) return [];
+  const linkedSchoolMatch = clean.match(
+    /^(CHI BỘ)\s+(TRƯỜNG\s+THCS\s*[-–—]\s*THPT)\s+(.+)$/i
+  );
 
+  if (
+    linkedSchoolMatch?.[1] &&
+    linkedSchoolMatch?.[2] &&
+    linkedSchoolMatch?.[3]
+  ) {
+    return [
+      linkedSchoolMatch[1].trim(),
+      linkedSchoolMatch[2]
+        .replace(/\s*[-–—]\s*/g, ' - ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      linkedSchoolMatch[3].trim(),
+    ];
+  }
   const schoolPrefixMatch = clean.match(
     /^(CHI BỘ\s+TRƯỜNG\s+(?:THCS|THPT|PTTH|TH\s*&\s*THCS|TH\s*-\s*THCS|TIỂU HỌC|TH|MẦM NON|MN|TRUNG HỌC CƠ SỞ|TRUNG HỌC PHỔ THÔNG))\s+(.+)$/i
   );
@@ -1035,15 +1124,25 @@ export const createQuyetDinhChiBoAttachmentStandardHeader = (
     org.dangBo ||
     org.governingPartyBody ||
     org.dangUyTruong ||
-    'ĐẢNG BỘ XÃ EA KAR'
+    options?.partyOrgInfo?.partyUpper ||
+    options?.orgInfo?.partyUpper ||
+    ''
   ));
+
+  const orgName = String(
+    options?.partyOrgInfo?.orgName ||
+    options?.orgInfo?.orgName ||
+    ''
+  ).trim();
 
   const chiBo = String(
     org.chiBo ||
     org.partyCellName ||
     org.partyUnitName ||
-    'CHI BỘ TRƯỜNG THCS CHU VĂN AN'
-  ).toUpperCase();
+    options?.partyOrgInfo?.partyCell ||
+    options?.orgInfo?.partyCell ||
+    (orgName ? `CHI BỘ ${orgName}` : '')
+  ).toLocaleUpperCase('vi-VN');
 
   return createTwoColumnHeaderTable(
     doc,
@@ -1074,81 +1173,241 @@ const cleanSignerName = (name: string): string => {
     .join(' ');
 };
 
-const getMainDecisionExecutionArticleNumber = (doc: Document): string => {
-  const body = getBody(doc);
-  if (!body) return '2';
+const toReceiverLocalityCase = (
+  value: string
+): string => {
+  const clean = normalizeText(value)
+    .replace(
+      /^(?:ĐẢNG\s+BỘ|ĐẢNG\s+ỦY|ĐẢNG\s+UỶ)\s+/iu,
+      ''
+    )
+    .replace(
+      /^(?:ỦY\s+BAN\s+NHÂN\s+DÂN|UBND)\s+/iu,
+      ''
+    )
+    .trim();
 
-  const blocks = getDirectBodyBlocks(body);
-  let commandSeen = false;
-  let lastArticleNumber = '2';
-  let foundExecutionArticle = '';
+  if (!clean) {
+    return '';
+  }
+
+  const words = clean
+    .toLocaleLowerCase('vi-VN')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  return words
+    .map((word, index) => {
+      const isAdministrativePrefix =
+        (
+          index === 0 &&
+          (
+            word === 'xã' ||
+            word === 'phường'
+          )
+        ) ||
+        (
+          index === 0 &&
+          word === 'thị'
+        ) ||
+        (
+          index === 1 &&
+          words[0] === 'thị' &&
+          word === 'trấn'
+        );
+
+      if (isAdministrativePrefix) {
+        return word;
+      }
+
+      return (
+        word
+          .charAt(0)
+          .toLocaleUpperCase('vi-VN') +
+        word.slice(1)
+      );
+    })
+    .join(' ');
+};
+
+const findPartyParentBodyInDocument = (
+  doc: Document
+): string => {
+  const body = getBody(doc);
+
+  if (!body) {
+    return '';
+  }
+
+  const blocks = getDirectBodyBlocks(body)
+    .slice(0, 30);
 
   for (const block of blocks) {
     const text = getText(block);
-    if (!text) continue;
+    const detectedText =
+      normalizeForDetect(text);
 
-    if (!commandSeen && isDecisionAuthorityLine(text)) {
-      commandSeen = true;
-      continue;
-    }
+    const isPartyParentBody =
+      detectedText.startsWith(
+        'DANG BO XA '
+      ) ||
+      detectedText.startsWith(
+        'DANG BO PHUONG '
+      ) ||
+      detectedText.startsWith(
+        'DANG BO THI TRAN '
+      ) ||
+      detectedText.startsWith(
+        'DANG UY XA '
+      ) ||
+      detectedText.startsWith(
+        'DANG UY PHUONG '
+      ) ||
+      detectedText.startsWith(
+        'DANG UY THI TRAN '
+      );
 
-    if (!commandSeen) continue;
-    if (isNoiNhanLine(text) || isSignerLine(text)) break;
-    if (isAttachmentTitleLine(text) || isAttachmentNoteStartLine(text)) break;
-
-    const articleNo = getArticleNumber(text);
-    if (articleNo !== null) {
-      lastArticleNumber = String(articleNo);
-    }
-
-    const t = normalizeForDetect(text);
-    if (
-      t.includes('CHIU TRACH NHIEM THI HANH') ||
-      t.includes('CAN CU QUYET DINH NAY THI HANH')
-    ) {
-      foundExecutionArticle = String(articleNo || lastArticleNumber);
+    if (isPartyParentBody) {
+      return text;
     }
   }
 
-  return foundExecutionArticle || lastArticleNumber;
+  return '';
 };
 
-const hasAutoArticleReceiver = (receivers: unknown[]): boolean => {
+const resolvePartyCommitteeReceiver = (
+  options: any,
+  doc: Document
+): string => {
+  const partyOrg =
+    options?.partyOrgInfo || {};
+
+  const org =
+    options?.orgInfo || {};
+
+  const documentPartyBody =
+    findPartyParentBodyInDocument(
+      doc
+    );
+
+  /**
+   * Nơi nhận cấp trên của tổ chức Đảng trong trường
+   * phải lấy từ Đảng bộ xã/phường/thị trấn trực tiếp.
+   *
+   * Không lấy governingBody vì đây có thể là cơ quan
+   * quản lý hành chính như Sở GD&ĐT hoặc UBND.
+   *
+   * Không lấy dangUy vì đây có thể là chính Đảng ủy
+   * trường đang ban hành văn bản.
+   */
+  const candidates = [
+    options?.partyUpper,
+    options?.parentPartyBody,
+
+    partyOrg.partyUpper,
+    partyOrg.dangBo,
+    partyOrg.parentPartyBody,
+    partyOrg.governingPartyBody,
+
+    org.partyUpper,
+    org.dangBo,
+    org.parentPartyBody,
+    org.governingPartyBody,
+
+    documentPartyBody
+  ];
+
+  const rawValue =
+    candidates
+      .map(value =>
+        normalizeText(
+          String(value || '')
+        )
+      )
+      .find(Boolean) || '';
+
+  const locality =
+    toReceiverLocalityCase(
+      rawValue
+    );
+
+  return locality
+    ? `Đảng bộ ${locality}`
+    : 'Đảng bộ';
+};
+
+const hasAutoArticleReceiver = (
+  receivers: unknown[]
+): boolean => {
   return receivers.some(item => {
-    const t = normalizeForDetect(String(item || ''));
-    return t.includes('NHU DIEU');
+    const detectedText =
+      normalizeForDetect(
+        String(item || '')
+      );
+
+    return detectedText.includes(
+      'NHU DIEU'
+    );
   });
 };
 
 const getQuyetDinhChiBoReceivers = (
   options: any,
   doc: Document,
-  forcedArticleNumber?: string
+  _forcedArticleNumber?: string
 ): string[] => {
-  const optionReceivers = Array.isArray(options?.receivers)
-    ? options.receivers.map((item: unknown) => String(item || '')).filter(Boolean)
-    : [];
+  const optionReceivers =
+    Array.isArray(options?.receivers)
+      ? options.receivers
+          .map(
+            (item: unknown) =>
+              String(item || '')
+          )
+          .filter(Boolean)
+      : [];
 
-  if (optionReceivers.length > 0 && !hasAutoArticleReceiver(optionReceivers)) {
+  if (
+    optionReceivers.length > 0 &&
+    !hasAutoArticleReceiver(
+      optionReceivers
+    )
+  ) {
     return optionReceivers;
   }
 
-  const executionArticleNumber =
-    forcedArticleNumber || getMainDecisionExecutionArticleNumber(doc);
+  const partyCommitteeReceiver =
+    resolvePartyCommitteeReceiver(
+      options,
+      doc
+    );
 
   return [
-    '- Đảng ủy (để báo cáo)',
-    '- UBKT Đảng ủy (để báo cáo)',
-    `- Như Điều ${executionArticleNumber} (thực hiện)`,
-    '- Lưu Chi bộ'
+    `- ${partyCommitteeReceiver} (để báo cáo)`,
+    '- BXDĐ của Đảng ủy (để báo cáo)',
+    '- Như Điều .... (để thực hiện)',
+    '- ........................ (để biết)',
+    '- Lưu VT'
   ];
 };
 
-const normalizeReceiverEnd = (text: string, index: number, total: number): string => {
-  const cleanText = normalizeText(text).replace(/[\.,;]+$/, '');
+const normalizeReceiverEnd = (
+  text: string,
+  _index: number,
+  _total: number
+): string => {
+  const cleanText = normalizeText(text)
+    .replace(/[.,;]+$/, '');
+
   if (!cleanText) return cleanText;
 
-  return index === total - 1 ? `${cleanText}.` : `${cleanText};`;
+  const isStorageLine =
+    /^(?:[-+*•–—]\s*)?(?:lưu|luu)\b/i.test(
+      cleanText
+    );
+
+  return isStorageLine
+    ? `${cleanText}.`
+    : `${cleanText};`;
 };
 
 export const createQuyetDinhChiBoSignatureBlock = (
@@ -1441,6 +1700,7 @@ const getDangUySchoolAuthorityText = (
   const fromOptions = String(
     options?.partyAuthorityText ||
     options?.authorityLineText ||
+    org.partyCell ||
     org.dangUyTruong ||
     org.partySchoolCommittee ||
     org.schoolPartyCommitteeName ||
@@ -1709,26 +1969,63 @@ const findMainDecisionEndingIndex = (doc: Document): number => {
   return lastExplicitEndingIndex >= 0 ? lastExplicitEndingIndex : lastArticleIndex;
 };
 
-const findAttachmentStartAfterDecisionEnding = (doc: Document): Element | null => {
+const findAttachmentStartAfterDecisionEnding = (
+  doc: Document
+): Element | null => {
   const body = getBody(doc);
-  if (!body) return null;
+
+  if (!body) {
+    return null;
+  }
 
   const blocks = getDirectBodyBlocks(body);
-  const endingIndex = findMainDecisionEndingIndex(doc);
+  const endingIndex =
+    findMainDecisionEndingIndex(doc);
 
-  if (endingIndex < 0) return null;
+  if (endingIndex < 0) {
+    return null;
+  }
 
-  for (let i = endingIndex + 1; i < blocks.length; i++) {
-    const block = blocks[i];
+  for (
+    let index = endingIndex + 1;
+    index < blocks.length;
+    index++
+  ) {
+    const block = blocks[index];
     const text = getText(block);
 
-    if (isSectPr(block)) break;
-    if (!text || isEmptyLine(text) || isDecorativeLine(text) || isPageNumberLine(text)) continue;
-    if (isNoiNhanLine(text) || isSignerLine(text) || isReceiverItemLine(text)) continue;
+    if (isSectPr(block)) {
+      break;
+    }
 
-    // Nếu sau vị trí kết thúc tạm thời vẫn gặp Điều 3, Điều 4...
-    // thì đây vẫn là phần nội dung chính của Quyết định.
-    // Tuyệt đối không nhận là văn bản kèm theo.
+    if (
+      !text ||
+      isEmptyLine(text) ||
+      isPageNumberLine(text)
+    ) {
+      continue;
+    }
+
+    if (isDecorativeLine(text)) {
+      removeNodeIfChildOf(
+        body,
+        block
+      );
+
+      continue;
+    }
+
+    if (
+      isNoiNhanLine(text) ||
+      isSignerLine(text) ||
+      isReceiverItemLine(text)
+    ) {
+      continue;
+    }
+
+    // Nếu sau vị trí kết thúc tạm thời vẫn gặp
+    // Điều 3, Điều 4... thì đây vẫn là phần
+    // nội dung chính của Quyết định.
     if (isArticleLine(text)) {
       continue;
     }
@@ -1737,13 +2034,18 @@ const findAttachmentStartAfterDecisionEnding = (doc: Document): Element | null =
       if (
         isAttachmentNoteStartLine(text) ||
         isAttachmentTitleLine(text) ||
-        isLikelyGenericAttachmentTitleBlock(block)
+        isLikelyGenericAttachmentTitleBlock(
+          block
+        )
       ) {
         return block;
       }
     }
 
-    if (isTable(block) && isLikelyDataTableBlock(block)) {
+    if (
+      isTable(block) &&
+      isLikelyDataTableBlock(block)
+    ) {
       return block;
     }
   }

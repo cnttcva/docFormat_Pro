@@ -1,5 +1,5 @@
 // File: src/services/docx/docNumbering.ts
-import { W_NS, getNodes } from '../docUtils';
+import { W_NS, getNodes } from './docxXmlUtils';
 
 type NumberingZipLike = {
   file: (path: string) => any;
@@ -81,7 +81,166 @@ export const removeAutomaticNumbering = async (
     return;
   }
 
-  const allParagraphs = getNodes(doc, 'p');
+  /**
+   * Đọc styles.xml để nhận diện những Paragraph Style
+   * đang chứa hoặc kế thừa numbering, ví dụ:
+   * ListBullet, ListNumber và các Style tùy chỉnh.
+   */
+  const styleNumberingMap: Record<
+    string,
+    {
+      numId: string;
+      ilvl: string;
+    }
+  > = {};
+
+  const stylesXmlContent =
+    await zip
+      .file('word/styles.xml')
+      ?.async('string');
+
+  if (stylesXmlContent) {
+    const stylesDoc =
+      parser.parseFromString(
+        stylesXmlContent,
+        'application/xml'
+      );
+
+    const styleDefinitions: Record<
+      string,
+      {
+        basedOn: string;
+        numId: string;
+        ilvl: string;
+      }
+    > = {};
+
+    const styles =
+      getNodes(stylesDoc, 'style');
+
+    for (const style of styles) {
+      const styleType =
+        getAttrVal(style, 'type');
+
+      const styleId =
+        getAttrVal(style, 'styleId');
+
+      if (
+        styleType !== 'paragraph' ||
+        !styleId
+      ) {
+        continue;
+      }
+
+      const pPr =
+        getNodes(style, 'pPr')[0];
+
+      const numPr =
+        pPr
+          ? getNodes(pPr, 'numPr')[0]
+          : undefined;
+
+      const numIdEl =
+        numPr
+          ? getNodes(numPr, 'numId')[0]
+          : undefined;
+
+      const ilvlEl =
+        numPr
+          ? getNodes(numPr, 'ilvl')[0]
+          : undefined;
+
+      const basedOnEl =
+        getNodes(style, 'basedOn')[0];
+
+      styleDefinitions[styleId] = {
+        basedOn:
+          basedOnEl
+            ? getAttrVal(
+                basedOnEl,
+                'val'
+              )
+            : '',
+
+        numId:
+          numIdEl
+            ? getAttrVal(
+                numIdEl,
+                'val'
+              )
+            : '',
+
+        ilvl:
+          ilvlEl
+            ? getAttrVal(
+                ilvlEl,
+                'val'
+              ) || '0'
+            : '0'
+      };
+    }
+
+    const resolveStyleNumbering = (
+      styleId: string,
+      visited = new Set<string>()
+    ):
+      | {
+          numId: string;
+          ilvl: string;
+        }
+      | null => {
+      if (
+        !styleId ||
+        visited.has(styleId)
+      ) {
+        return null;
+      }
+
+      visited.add(styleId);
+
+      const definition =
+        styleDefinitions[styleId];
+
+      if (!definition) {
+        return null;
+      }
+
+      if (
+        definition.numId &&
+        definition.numId !== '0'
+      ) {
+        return {
+          numId: definition.numId,
+          ilvl: definition.ilvl
+        };
+      }
+
+      if (!definition.basedOn) {
+        return null;
+      }
+
+      return resolveStyleNumbering(
+        definition.basedOn,
+        visited
+      );
+    };
+
+    for (
+      const styleId of
+      Object.keys(styleDefinitions)
+    ) {
+      const resolved =
+        resolveStyleNumbering(styleId);
+
+      if (resolved) {
+        styleNumberingMap[styleId] =
+          resolved;
+      }
+    }
+  }
+
+  const allParagraphs =
+    getNodes(doc, 'p');
   const listCounters: Record<string, number> = {};
 
   for (const p of allParagraphs) {
@@ -106,61 +265,140 @@ export const removeAutomaticNumbering = async (
 
     fullText = fullText.trim();
 
-    if (pPr) {
-      const numPr = getNodes(pPr, 'numPr')[0];
+        if (pPr) {
+      const pStyle =
+        getNodes(pPr, 'pStyle')[0];
 
-      if (numPr) {
-        const ilvlEl = getNodes(numPr, 'ilvl')[0];
-        const numIdEl = getNodes(numPr, 'numId')[0];
+      const pStyleId =
+        pStyle
+          ? getAttrVal(pStyle, 'val')
+          : '';
 
-        const ilvl = ilvlEl ? getAttrVal(ilvlEl, 'val') || '0' : '0';
-        const numId = numIdEl ? getAttrVal(numIdEl, 'val') || '0' : '0';
+      const styleNumbering =
+        pStyleId
+          ? styleNumberingMap[pStyleId]
+          : undefined;
 
-        const levelKey = `${numId}_${ilvl}`;
-        const numFmt = listFormats[levelKey] || 'decimal';
+      const numPr =
+        getNodes(pPr, 'numPr')[0];
 
-        if (!listCounters[levelKey]) {
-          listCounters[levelKey] = 0;
-        }
+      if (numPr || styleNumbering) {
+        const ilvlEl =
+          numPr
+            ? getNodes(numPr, 'ilvl')[0]
+            : undefined;
 
-        listCounters[levelKey]++;
+        const numIdEl =
+          numPr
+            ? getNodes(numPr, 'numId')[0]
+            : undefined;
 
-        const hasListPrefix = /^([IVXLCDM]+\.|[0-9]+\.|[a-zđ]\)|\-|\+|\*|•)/i.test(fullText);
+        const ilvl =
+          ilvlEl
+            ? getAttrVal(ilvlEl, 'val') || '0'
+            : styleNumbering?.ilvl || '0';
 
-        if (!hasListPrefix && fullText.length > 0) {
-          let prefix = '';
+        const numId =
+          numIdEl
+            ? getAttrVal(numIdEl, 'val') || '0'
+            : styleNumbering?.numId || '0';
 
-          if (numFmt === 'bullet') {
-            prefix = '';
-          } else if (numFmt === 'decimal') {
-            prefix = `${listCounters[levelKey]}. `;
-          } else if (numFmt === 'lowerLetter') {
-            prefix = `${String.fromCharCode(96 + listCounters[levelKey])}) `;
-          } else if (numFmt === 'upperLetter') {
-            prefix = `${String.fromCharCode(64 + listCounters[levelKey])}. `;
-          } else {
-            prefix = `${listCounters[levelKey]}. `;
+        const levelKey =
+          `${numId}_${ilvl}`;
+
+        const numFmt =
+          listFormats[levelKey] || 'decimal';
+
+        if (numId !== '0') {
+          if (!listCounters[levelKey]) {
+            listCounters[levelKey] = 0;
           }
 
-          if (prefix !== '') {
-            const r = doc.createElementNS(W_NS, 'w:r');
-            const t = doc.createElementNS(W_NS, 'w:t');
+          listCounters[levelKey]++;
 
-            t.setAttribute('xml:space', 'preserve');
-            t.textContent = prefix;
-            r.appendChild(t);
+          const hasListPrefix =
+            /^([IVXLCDM]+\.|[0-9]+\.|[a-zđ]\)|\-|\+|\*|•)/i
+              .test(fullText);
 
-            const insertBeforeNode = pPr.nextSibling;
+          if (
+            !hasListPrefix &&
+            fullText.length > 0
+          ) {
+            let prefix = '';
 
-            if (insertBeforeNode) {
-              p.insertBefore(r, insertBeforeNode);
+            if (numFmt === 'bullet') {
+              prefix = '';
+            } else if (numFmt === 'decimal') {
+              prefix =
+                `${listCounters[levelKey]}. `;
+            } else if (
+              numFmt === 'lowerLetter'
+            ) {
+              prefix =
+                `${String.fromCharCode(
+                  96 + listCounters[levelKey]
+                )}) `;
+            } else if (
+              numFmt === 'upperLetter'
+            ) {
+              prefix =
+                `${String.fromCharCode(
+                  64 + listCounters[levelKey]
+                )}. `;
             } else {
-              p.appendChild(r);
+              prefix =
+                `${listCounters[levelKey]}. `;
+            }
+
+            if (prefix !== '') {
+              const r =
+                doc.createElementNS(
+                  W_NS,
+                  'w:r'
+                );
+
+              const t =
+                doc.createElementNS(
+                  W_NS,
+                  'w:t'
+                );
+
+              t.setAttribute(
+                'xml:space',
+                'preserve'
+              );
+
+              t.textContent = prefix;
+              r.appendChild(t);
+
+              const insertBeforeNode =
+                pPr.nextSibling;
+
+              if (insertBeforeNode) {
+                p.insertBefore(
+                  r,
+                  insertBeforeNode
+                );
+              } else {
+                p.appendChild(r);
+              }
             }
           }
         }
 
-        pPr.removeChild(numPr);
+        if (numPr?.parentNode === pPr) {
+          pPr.removeChild(numPr);
+        }
+
+        // Paragraph dùng Style ListBullet/ListNumber:
+        // sau khi đã chuyển numbering thành text thật,
+        // phải gỡ Style danh sách để Word không sinh lại.
+        if (
+          styleNumbering &&
+          pStyle?.parentNode === pPr
+        ) {
+          pPr.removeChild(pStyle);
+        }
       }
     }
 

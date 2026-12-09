@@ -1,3 +1,7 @@
+import {
+  buildLicensePartyProfile,
+  validateLicensePartyProfile,
+} from '../../services/licensePartyProfileService';
 // File: src/components/hooks/useLicenseAuth.ts
 import { useEffect, useState } from 'react';
 import { OrgInfo } from '../../types';
@@ -27,7 +31,11 @@ type RegisterRequestPayload = {
   deviceName?: string;
   phone?: string;
 };
-
+type RestoreLicensePayload = {
+  schoolId: string;
+  phoneOrZalo: string;
+  deviceName?: string;
+};
 type LicenseNotice = {
   type: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
   message: string;
@@ -95,6 +103,7 @@ type ClientLicenseRequestResponse = {
 type ClientLicenseStatusResponse = {
   ok: boolean;
   service: string;
+  restored?: boolean;
   status: 'ACTIVE' | 'UNREGISTERED' | 'REVOKED' | 'BLOCKED' | 'LICENSE_INACTIVE';
   device?: {
     id?: string;
@@ -119,12 +128,20 @@ type ClientLicenseStatusResponse = {
     orgName?: string;
     licenseType?: string;
     status?: string;
+    activatedAt?: string | null;
+    expiresAt?: string | null;
+    renewRequestedAt?: string | null;
+    renewedAt?: string | null;
     maxDevices?: number;
     activeDeviceCount?: number;
     governingBody?: string;
     location?: string;
     partyCell?: string;
     partyUpper?: string;
+    partyOrganizationKind?: 'PARTY_CELL' | 'SCHOOL_PARTY_COMMITTEE';
+    partyOrganizationName?: string;
+    subPartyCells?: string[];
+    subPartyCellCount?: number;
     departments?: any[];
     receivers?: any[];
   };
@@ -140,6 +157,16 @@ type ClientLicenseStatusResponse = {
  *   nên không lấy lẫn tổ chuyên môn của trường khác.
  */
 const STAFF_COLLECTION_CANDIDATES = [
+  /**
+   * Collection nhân sự hiện đang được
+   * trang quản trị DocFormatPro sử dụng.
+   */
+  'staffs',
+
+  /**
+   * Các collection cũ được giữ nguyên
+   * làm nguồn tương thích dự phòng.
+   */
   'staff',
   'personnel',
   'schoolStaff',
@@ -152,6 +179,16 @@ const STAFF_COLLECTION_CANDIDATES = [
  * Có thể bổ sung field thực tế của dự án nếu khác.
  */
 const DEPARTMENT_FIELD_CANDIDATES = [
+  /**
+   * Field đang sử dụng trong CSDL nhân sự
+   * của DocFormatPro.
+   */
+  'unitName',
+
+  /**
+   * Các tên field cũ được giữ nguyên
+   * để tương thích dữ liệu trước đây.
+   */
   'department',
   'departmentName',
   'unit',
@@ -350,14 +387,33 @@ export const useLicenseAuth = () => {
     orgName: string;
     partyUpper: string;
     partyCell: string;
+    partyOrganizationKind: '' | 'PARTY_CELL' | 'SCHOOL_PARTY_COMMITTEE';
+    partyOrganizationName: string;
+    subPartyCells: string;
     location: string;
     departments: string;
     schoolId: string;
   }>({
     governingBody: orgInfo?.governingBody || pendingAuth?.governingBody || '',
     orgName: orgInfo?.orgName || pendingAuth?.orgName || '',
-    partyUpper: orgInfo?.partyUpper || pendingAuth?.partyUpper || '',
-    partyCell: orgInfo?.partyCell || pendingAuth?.partyCell || '',
+    partyUpper: orgInfo?.partyUpper || (pendingAuth as any)?.partyUpper || '',
+    partyCell: orgInfo?.partyCell || (pendingAuth as any)?.partyCell || '',
+    partyOrganizationKind:
+      (orgInfo?.partyOrganizationKind ||
+        (pendingAuth as any)?.partyOrganizationKind ||
+        '') as '' | 'PARTY_CELL' | 'SCHOOL_PARTY_COMMITTEE',
+    partyOrganizationName:
+      orgInfo?.partyOrganizationName ||
+      orgInfo?.partyCell ||
+      (pendingAuth as any)?.partyOrganizationName ||
+      (pendingAuth as any)?.partyCell ||
+      '',
+    subPartyCells:
+      Array.isArray(orgInfo?.subPartyCells)
+        ? orgInfo.subPartyCells.join('\n')
+        : Array.isArray((pendingAuth as any)?.subPartyCells)
+          ? (pendingAuth as any).subPartyCells.join('\n')
+          : '',
     location: orgInfo?.location || pendingAuth?.location || '',
     departments: orgInfo?.departments
       ? orgInfo.departments.join(', ')
@@ -398,12 +454,19 @@ export const useLicenseAuth = () => {
 
   const buildOrgInfo = (licenseData: any, fallbackSchoolId?: string): OrgInfo => {
     const schoolId = normalizeSchoolId(licenseData?.schoolId || fallbackSchoolId || '');
+    const partyProfile = buildLicensePartyProfile(licenseData);
 
     return {
       governingBody: licenseData?.governingBody || '',
       orgName: licenseData?.orgName || licenseData?.schoolName || '',
-      partyUpper: licenseData?.partyUpper || '',
-      partyCell: licenseData?.partyCell || '',
+      partyUpper: partyProfile.partyUpper || licenseData?.partyUpper || '',
+      partyCell: partyProfile.partyCell || '',
+      partyOrganizationKind:
+        partyProfile.partyOrganizationKind || undefined,
+      partyOrganizationName:
+        partyProfile.partyOrganizationName || '',
+      subPartyCells: partyProfile.subPartyCells,
+      subPartyCellCount: partyProfile.subPartyCellCount,
       location: licenseData?.location || '',
       /**
        * Đây chỉ là nguồn dự phòng.
@@ -450,9 +513,19 @@ export const useLicenseAuth = () => {
     setOptions?: any,
     currentOptions?: any
   ) => {
+    const partyProfile = buildLicensePartyProfile(newOrgInfo);
+
     const normalizedOrgInfo: OrgInfo = {
       ...newOrgInfo,
       schoolId: normalizeSchoolId(newOrgInfo.schoolId || ''),
+      partyUpper: partyProfile.partyUpper,
+      partyCell: partyProfile.partyCell,
+      partyOrganizationKind:
+        partyProfile.partyOrganizationKind || undefined,
+      partyOrganizationName:
+        partyProfile.partyOrganizationName || '',
+      subPartyCells: partyProfile.subPartyCells,
+      subPartyCellCount: partyProfile.subPartyCellCount,
       departments: dedupeDepartments(newOrgInfo.departments || []),
     };
 
@@ -470,6 +543,14 @@ export const useLicenseAuth = () => {
       orgName: normalizedOrgInfo.orgName || '',
       partyUpper: normalizedOrgInfo.partyUpper || '',
       partyCell: normalizedOrgInfo.partyCell || '',
+      partyOrganizationKind:
+        normalizedOrgInfo.partyOrganizationKind || '',
+      partyOrganizationName:
+        normalizedOrgInfo.partyOrganizationName ||
+        normalizedOrgInfo.partyCell ||
+        '',
+      subPartyCells:
+        normalizedOrgInfo.subPartyCells?.join('\n') || '',
       location: normalizedOrgInfo.location || '',
       departments: normalizedOrgInfo.departments?.join(', ') || '',
       schoolId: normalizedOrgInfo.schoolId || '',
@@ -609,6 +690,15 @@ export const useLicenseAuth = () => {
   location: mysqlStatus.license.location || '',
   partyCell: mysqlStatus.license.partyCell || '',
   partyUpper: mysqlStatus.license.partyUpper || '',
+  partyOrganizationKind:
+    mysqlStatus.license.partyOrganizationKind || undefined,
+  partyOrganizationName:
+    mysqlStatus.license.partyOrganizationName ||
+    mysqlStatus.license.partyCell ||
+    '',
+  subPartyCells: mysqlStatus.license.subPartyCells || [],
+  subPartyCellCount:
+    Number(mysqlStatus.license.subPartyCellCount || 0),
   departments: mysqlStatus.license.departments || [],
   receivers: mysqlStatus.license.receivers || [],
   maxDevices: mysqlStatus.license.maxDevices || 15,
@@ -894,9 +984,193 @@ export const useLicenseAuth = () => {
   };
 
   useEffect(() => {
-    verifyCurrentDeviceLicense(undefined, undefined, { silent: true });
+    if (import.meta.env.DEV) {
+      try {
+        const savedOrgInfo =
+          localStorage.getItem(
+            ORG_STORAGE_KEY
+          );
+
+        const localTestOrgInfo =
+          savedOrgInfo
+            ? JSON.parse(savedOrgInfo)
+            : null;
+
+        if (
+          localTestOrgInfo?.licenseSource ===
+          'LOCAL_TEST'
+        ) {
+          setOrgInfo(localTestOrgInfo);
+          setAuthStatus('REGISTERED');
+
+          console.info(
+            'DocFormatPro DEV: đang sử dụng hồ sơ LOCAL_TEST, bỏ qua xác minh bản quyền máy chủ.'
+          );
+
+          return;
+        }
+      } catch (error) {
+        console.warn(
+          'Không đọc được hồ sơ LOCAL_TEST. Tiếp tục xác minh bản quyền bình thường:',
+          error
+        );
+      }
+    }
+
+    verifyCurrentDeviceLicense(
+      undefined,
+      undefined,
+      { silent: true }
+    );
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+    /**
+   * School ID đang hoạt động và chữ ký hiện tại
+   * của danh sách tổ/phòng ban.
+   *
+   * Chữ ký này giúp chạy lại đồng bộ khi dữ liệu
+   * bản quyền ghi đè departments bằng mảng rỗng.
+   */
+  const activeStaffDepartmentSchoolId =
+    normalizeSchoolId(
+      orgInfo?.schoolId || ''
+    );
+
+  const currentStaffDepartmentSignature =
+    dedupeDepartments(
+      orgInfo?.departments || []
+    )
+      .map(normalizeDepartmentKey)
+      .sort()
+      .join('|');
+
+  /**
+   * Đồng bộ danh sách tổ/phòng ban từ CSDL nhân sự
+   * vào orgInfo.departments.
+   *
+   * Cơ chế này hoạt động cho cả:
+   * - LOCAL_TEST;
+   * - license MySQL;
+   * - license Firebase cũ;
+   * - khôi phục bản quyền.
+   *
+   * Không can thiệp danh sách họ tên nhân sự.
+   */
+  useEffect(() => {
+    if (!activeStaffDepartmentSchoolId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const synchronizeStaffDepartments =
+      async (): Promise<void> => {
+        try {
+          const staffDepartments =
+            await getDepartmentsFromStaffBySchoolId(
+              activeStaffDepartmentSchoolId
+            );
+
+          if (
+            cancelled ||
+            staffDepartments.length === 0
+          ) {
+            return;
+          }
+
+          const nextDepartmentKeys =
+            staffDepartments
+              .map(normalizeDepartmentKey)
+              .sort();
+
+          setOrgInfo(previousOrgInfo => {
+            if (!previousOrgInfo) {
+              return previousOrgInfo;
+            }
+
+            const previousSchoolId =
+              normalizeSchoolId(
+                previousOrgInfo.schoolId || ''
+              );
+
+            /**
+             * Không cập nhật nếu trong lúc truy vấn
+             * người dùng đã chuyển sang School ID khác.
+             */
+            if (
+              previousSchoolId !==
+              activeStaffDepartmentSchoolId
+            ) {
+              return previousOrgInfo;
+            }
+
+            const currentDepartments =
+              dedupeDepartments(
+                previousOrgInfo.departments || []
+              );
+
+            const currentDepartmentKeys =
+              currentDepartments
+                .map(normalizeDepartmentKey)
+                .sort();
+
+            const hasSameDepartments =
+              currentDepartmentKeys.length ===
+                nextDepartmentKeys.length &&
+              currentDepartmentKeys.every(
+                (departmentKey, index) =>
+                  departmentKey ===
+                  nextDepartmentKeys[index]
+              );
+
+            if (hasSameDepartments) {
+              return previousOrgInfo;
+            }
+
+            const nextOrgInfo: OrgInfo = {
+              ...previousOrgInfo,
+              schoolId:
+                activeStaffDepartmentSchoolId,
+              departments:
+                staffDepartments
+            };
+
+            localStorage.setItem(
+              ORG_STORAGE_KEY,
+              JSON.stringify(nextOrgInfo)
+            );
+
+            return nextOrgInfo;
+          });
+
+          if (!cancelled) {
+            setOrgFormValues(previousValues => ({
+              ...previousValues,
+              departments:
+                staffDepartments.join(', '),
+              schoolId:
+                activeStaffDepartmentSchoolId
+            }));
+          }
+        } catch (error) {
+          console.warn(
+            'Không thể đồng bộ tổ/phòng ban từ CSDL nhân sự:',
+            error
+          );
+        }
+      };
+
+    synchronizeStaffDepartments();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeStaffDepartmentSchoolId,
+    currentStaffDepartmentSignature
+  ]);
 
   const handleRegisterRequest = async (payload?: RegisterRequestPayload) => {
     const requestType = payload?.requestType || 'NEW_SCHOOL';
@@ -1053,6 +1327,13 @@ const localPending = {
         return false;
       }
 
+      const partyValidation = validateLicensePartyProfile(orgFormValues);
+      if (!partyValidation.valid) {
+        alert(partyValidation.message);
+        return false;
+      }
+      const partyProfile = partyValidation.profile;
+
       const existedLicense = await findLicenseBySchoolId(requestedSchoolId);
 
       if (existedLicense) {
@@ -1073,8 +1354,16 @@ const localPending = {
         orgName: orgFormValues.orgName.trim(),
         governingBody: orgFormValues.governingBody.trim(),
         location: orgFormValues.location.trim(),
-        partyUpper: orgFormValues.partyUpper.trim(),
-        partyCell: orgFormValues.partyCell.trim(),
+        ...(partyProfile.partyOrganizationKind
+          ? {
+              partyUpper: partyProfile.partyUpper,
+              partyCell: partyProfile.partyCell,
+              partyOrganizationKind: partyProfile.partyOrganizationKind,
+              partyOrganizationName: partyProfile.partyOrganizationName,
+              subPartyCells: partyProfile.subPartyCells,
+              subPartyCellCount: partyProfile.subPartyCellCount,
+            }
+          : { partyOrganizationKind: null }),
         departments: orgFormValues.departments.trim(),
         deviceId,
         deviceName: payload.deviceName.trim(),
@@ -1131,6 +1420,100 @@ if (!requestRes.ok || requestData?.ok === false) {
       return false;
     }
   };
+const handleRestoreLicense = async (payload: RestoreLicensePayload) => {
+  const schoolId = normalizeSchoolId(payload.schoolId || '');
+  const phoneOrZalo = String(payload.phoneOrZalo || '').trim();
+  const deviceName = String(payload.deviceName || '').trim();
+  const deviceId = getOrCreateDeviceId();
+
+  if (!schoolId) {
+    alert('Vui lòng nhập Mã đơn vị / School ID đã đăng ký bản quyền.');
+    return false;
+  }
+
+  if (!phoneOrZalo) {
+    alert('Vui lòng nhập Số điện thoại/Zalo đã dùng để đăng ký bản quyền.');
+    return false;
+  }
+
+  try {
+    setIsCheckingLicense(true);
+
+    const restoreResult = await postLicenseApi<ClientLicenseStatusResponse>('/restore', {
+      deviceId,
+      schoolId,
+      phoneOrZalo,
+      deviceName,
+    });
+
+    if (!restoreResult.ok || restoreResult.status !== 'ACTIVE' || !restoreResult.license) {
+      throw new Error(
+        restoreResult.error ||
+          'Không thể khôi phục kích hoạt. Vui lòng kiểm tra lại thông tin đã nhập.'
+      );
+    }
+
+    const restoredDevice = restoreResult.device || {};
+    const restoredLicense = restoreResult.license || {};
+
+    const newOrgInfo = {
+      ...restoredLicense,
+      schoolId: restoredLicense.schoolId || restoredDevice.schoolId || schoolId,
+      orgId: restoredLicense.schoolId || restoredDevice.schoolId || schoolId,
+      orgName: restoredLicense.orgName || restoredDevice.orgName || '',
+      licenseStatus: 'ACTIVE',
+      licenseSource: 'mysql',
+      activatedAt: restoredLicense.activatedAt || restoredDevice.activatedAt || null,
+      expiresAt: restoredLicense.expiresAt || null,
+      renewRequestedAt: restoredLicense.renewRequestedAt || null,
+      renewedAt: restoredLicense.renewedAt || null,
+      maxDevices: restoredLicense.maxDevices || 15,
+      activeDeviceCount: restoredLicense.activeDeviceCount || 0,
+      governingBody: restoredLicense.governingBody || '',
+      location: restoredLicense.location || '',
+      partyCell: restoredLicense.partyCell || '',
+      partyUpper: restoredLicense.partyUpper || '',
+      partyOrganizationKind:
+        restoredLicense.partyOrganizationKind || undefined,
+      partyOrganizationName:
+        restoredLicense.partyOrganizationName ||
+        restoredLicense.partyCell ||
+        '',
+      subPartyCells: restoredLicense.subPartyCells || [],
+      subPartyCellCount:
+        Number(restoredLicense.subPartyCellCount || 0),
+      departments: restoredLicense.departments || [],
+      receivers: restoredLicense.receivers || [],
+      staffDepartments: [],
+      staff: [],
+      personnel: [],
+      schoolStaff: [],
+      humanResources: [],
+      staffDatabase: [],
+    };
+
+    saveRegisteredOrg(newOrgInfo);
+    localStorage.removeItem(PENDING_STORAGE_KEY);
+
+    setOrgInfo(newOrgInfo);
+    setPendingAuth(undefined);
+    setAuthStatus('REGISTERED');
+    setLicenseNotice({
+      type: 'SUCCESS',
+      message: 'Đã khôi phục kích hoạt bản quyền thành công.',
+      status: 'ACTIVE',
+    });
+
+    alert('Đã khôi phục kích hoạt bản quyền thành công.');
+    return true;
+  } catch (error: any) {
+    console.error('Lỗi khôi phục bản quyền:', error);
+    alert('Đã xảy ra lỗi khi khôi phục bản quyền: ' + (error?.message || String(error)));
+    return false;
+  } finally {
+    setIsCheckingLicense(false);
+  }
+};
 
   const handleActivate = async (setOptions?: any, currentOptions?: any) => {
     return verifyCurrentDeviceLicense(setOptions, currentOptions, { silent: false });
@@ -1228,6 +1611,7 @@ if (!requestRes.ok || requestData?.ok === false) {
     isCheckingLicense,
     licenseNotice,
     handleRegisterRequest,
+    handleRestoreLicense,
     handleActivate,
     handleCancelRegistration,
     handleRemoveLicense,

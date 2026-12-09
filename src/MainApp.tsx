@@ -33,6 +33,11 @@ import { Header } from './components/Header';
 import { useLicenseAuth } from './components/hooks/useLicenseAuth';
 import { useStaffSearch } from './components/hooks/useStaffSearch';
 import { ProcessingStatus, ProcessResult, HeaderType } from './types';
+import {
+  resolveLicensedPartyIssuer,
+  createLicensedPartyDocumentOptions,
+} from './services/partyOrganizationService';
+import { validateRecipientRequirements } from './services/recipientPolicyService';
 
 import { HelperStatusBadge } from './components/HelperStatusBadge';
 import { PDFHelperErrorModal, PDFErrorType } from './components/PDFHelperErrorModal';
@@ -53,7 +58,8 @@ import {
   Copy,
   LockKeyhole,
   Clock,
-  FileDown,
+FileDown,
+Columns,
 } from 'lucide-react';
 
 /**
@@ -73,33 +79,202 @@ const PDF_CONVERTER_URL = `${PDF_HELPER_BASE_URL}convert-to-pdf`;
 const PDF_HEALTH_URL = `${PDF_HELPER_BASE_URL}health`;
 
 const HeroSection = () => (
-  <div className="text-center mb-10 space-y-4">
-    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-violet-50 to-cyan-50 border border-violet-100 shadow-sm text-violet-700 text-[11px] font-black uppercase tracking-widest mb-2">
-      <Sparkles className="w-3.5 h-3.5 text-violet-500 animate-pulse" />
-      Phiên bản chuyển đổi số - DocxService_v10.0_Ultimate
+<section className="order-1 w-full px-1 py-4 sm:px-2 sm:py-6 lg:w-[calc(52%-0.75rem)]">
+    <div className="max-w-2xl text-left">
+      <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700">
+        <Sparkles className="h-4 w-4" />
+        Nền tảng chuẩn hóa văn bản
+      </div>
+
+<h1 className="mt-5 text-3xl font-black leading-[1.15] tracking-tight text-slate-900 sm:text-[34px] lg:text-[34px]">
+          Chuẩn hóa văn bản hành chính
+        <span className="mt-1 block text-blue-700">
+          nhanh chóng, chính xác và bảo mật
+        </span>
+      </h1>
+
+      <p className="mt-5 max-w-xl text-base font-medium leading-7 text-slate-600">
+        DocFormat Pro giúp nhà trường chuẩn hóa thể thức, phông chữ,
+        khoảng cách, trích yếu, chữ ký và văn bản kèm theo; đồng thời
+        bảo toàn nội dung và cấu trúc tài liệu gốc.
+      </p>
+
+      <div className="mt-8 grid gap-3 text-left sm:grid-cols-3">
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+            <FileCheck className="h-5 w-5" />
+          </div>
+
+          <div>
+            <p className="text-sm font-extrabold text-slate-800">
+              Đúng thể thức
+            </p>
+            <p className="mt-1 text-xs font-medium text-slate-500">
+              Theo quy định hiện hành
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+            <FileText className="h-5 w-5" />
+          </div>
+
+          <div>
+            <p className="text-sm font-extrabold text-slate-800">
+              Bảo toàn nội dung
+            </p>
+            <p className="mt-1 text-xs font-medium text-slate-500">
+              Giữ nguyên ý nghĩa văn bản
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+            <LockKeyhole className="h-5 w-5" />
+          </div>
+
+          <div>
+            <p className="text-sm font-extrabold text-slate-800">
+              Xử lý an toàn
+            </p>
+            <p className="mt-1 text-xs font-medium text-slate-500">
+              Dữ liệu được bảo vệ
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
-
-    <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-800 tracking-tight">
-      Tự động hóa{' '}
-      <span className="bg-clip-text text-transparent bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600">
-        Văn bản Hành chính
-      </span>
-    </h2>
-
-    <p className="text-base sm:text-lg text-slate-500 max-w-2xl mx-auto font-medium leading-relaxed">
-      Ứng dụng sức mạnh công nghệ để chuẩn hóa tài liệu của bạn về đúng quy chuẩn định dạng một cách thông minh, bảo mật và tức thì.
-    </p>
-  </div>
+  </section>
 );
 
+const HomeInformationSections = () => {
+
+  return (
+    <>
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] sm:px-6">
+        <div className="grid gap-4 lg:grid-cols-3 lg:gap-0">
+          <div className="flex items-center gap-4 lg:border-r lg:border-slate-200 lg:px-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700">
+              <UploadCloud className="h-6 w-6" />
+            </div>
+
+            <div>
+              <p className="text-sm font-extrabold text-slate-900">
+                1. Tải văn bản
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                Tải lên tệp .docx từ máy tính
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 lg:border-r lg:border-slate-200 lg:px-7">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700">
+              <FileText className="h-6 w-6" />
+            </div>
+
+            <div>
+              <p className="text-sm font-extrabold text-slate-900">
+                2. Chọn loại văn bản
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                Thiết lập mẫu và thông tin phù hợp
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 lg:px-7">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700">
+              <FileCheck className="h-6 w-6" />
+            </div>
+
+            <div>
+              <p className="text-sm font-extrabold text-slate-900">
+                3. Chuẩn hóa và tải kết quả
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                Nhận tệp đã chuẩn hóa theo quy chuẩn
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-7 rounded-2xl border border-blue-200 bg-blue-50/60 px-5 py-5 shadow-sm sm:px-6">
+        <div className="grid gap-5 lg:grid-cols-4 lg:items-center">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm">
+              <LockKeyhole className="h-6 w-6" />
+            </div>
+
+            <h2 className="text-lg font-black text-slate-900">
+              Cam kết an toàn
+            </h2>
+          </div>
+
+          <div className="flex items-start gap-3 lg:border-l lg:border-blue-200 lg:pl-6">
+            <UploadCloud className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+
+            <div>
+              <p className="text-sm font-extrabold text-slate-900">
+                Xử lý trực tiếp trên thiết bị
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                Không gửi dữ liệu lên máy chủ
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 lg:border-l lg:border-blue-200 lg:pl-6">
+            <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+
+            <div>
+              <p className="text-sm font-extrabold text-slate-900">
+                Không lưu nội dung tài liệu
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                Không lưu trữ hoặc chia sẻ dữ liệu
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 lg:border-l lg:border-blue-200 lg:pl-6">
+            <FileCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
+
+            <div>
+              <p className="text-sm font-extrabold text-slate-900">
+                Bảo toàn bảng biểu và định dạng
+              </p>
+              <p className="mt-1 text-xs font-medium text-slate-500">
+                Giữ nguyên cấu trúc và nội dung gốc
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+};
+
 const FooterSection = () => (
-  <footer className="py-8 text-center relative z-10 bg-white/40 border-t border-slate-200/50 backdrop-blur-md">
-    <p className="text-slate-500 text-[13px] font-medium tracking-wide">
-      <span className="opacity-70">DocFormat Pro V10.0 Ultimate &bull; Design by</span>{' '}
-      <span className="bg-clip-text text-transparent bg-gradient-to-r from-violet-600 to-blue-600 font-bold">
-        Lại Cao Đằng - Đắk Lắk
-      </span>
-    </p>
+  <footer className="relative z-10 border-t border-slate-200 bg-white/90">
+    <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-6 text-center sm:px-6 lg:flex-row lg:px-8 lg:text-left">
+      <p className="text-sm font-bold text-slate-600">
+        DocFormat <span className="text-blue-700">Pro</span> © 2026
+      </p>
+
+      <p className="text-xs font-medium text-slate-500">
+        Thiết kế và phát triển bởi Lại Cao Đằng - Đắk Lắk
+      </p>
+
+      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-500">
+        <span>Giới thiệu</span>
+        <span>Điều khoản sử dụng</span>
+        <span>Chính sách bảo mật</span>
+      </div>
+    </div>
   </footer>
 );
 
@@ -111,9 +286,9 @@ export default function MainApp() {
   const [showOrgSettings, setShowOrgSettings] = useState(false);
   const [showRenewToast, setShowRenewToast] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
-  const [keepOriginalReceivers, setKeepOriginalReceivers] = useState(true);
   const [dictionaryData, setDictionaryData] = useState<any[]>([]);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
+  const [showComparison, setShowComparison] = useState(false);
 
   const [trialRemaining, setTrialRemaining] = useState<number>(() => getRemainingTrialUses());
   
@@ -129,6 +304,26 @@ export default function MainApp() {
     errorDetail: '',
   });
 
+  useEffect(() => {
+  if (!showComparison) return;
+
+  const previousOverflow = document.body.style.overflow;
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      setShowComparison(false);
+    }
+  };
+
+  document.body.style.overflow = 'hidden';
+  window.addEventListener('keydown', handleKeyDown);
+
+  return () => {
+    document.body.style.overflow = previousOverflow;
+    window.removeEventListener('keydown', handleKeyDown);
+  };
+}, [showComparison]);
+
   const {
     orgInfo,
     pendingAuth,
@@ -142,6 +337,7 @@ export default function MainApp() {
     isCheckingLicense,
     licenseNotice,
     handleRegisterRequest,
+    handleRestoreLicense,
     handleActivate: handleActivateLicense,
     handleCancelRegistration,
     handleRemoveLicense,
@@ -149,6 +345,7 @@ export default function MainApp() {
 
   const isLicensed = authStatus === 'REGISTERED';
   const accessStatus = getAccessStatus(isLicensed);
+  const effectiveOrgInfo = orgInfo;
   const canUseApp = accessStatus.canUse;
   const isTrialMode = accessStatus.mode === 'trial';
   const isLockedByTrial = accessStatus.mode === 'locked';
@@ -195,14 +392,24 @@ export default function MainApp() {
 
   const [options, setOptions] = useState<any>({
     headerType: HeaderType.NONE,
-    departmentName: orgInfo?.departments?.[0] || 'TỔ CHUYÊN MÔN',
+    departmentName: effectiveOrgInfo?.departments?.[0] || 'TỔ CHUYÊN MÔN',
     documentDate: todayStr,
-    removeNumbering: false,
+    removeNumbering: true,
     margins: { top: 2, bottom: 2, left: 3, right: 1.5 },
     font: { family: 'Times New Roman', sizeNormal: 14, sizeTable: 13 },
-    paragraph: { lineSpacing: 1.15, after: 6, indent: 1.27 },
+    lineSpacing: 1.0,
+    paragraph: { lineSpacing: 1.0, after: 6, indent: 1.27 },
+    docTypeKey: '',
     docSymbol: '',
     docSuffix: savedSigs.docSuffix || 'THCSCVA',
+    partyOrganizationKind: undefined,
+    partySuperiorName: '',
+    partyIssuerProfileKey: '',
+    partySubCell: '',
+    directRecipients: [],
+    additionalReceivers: [],
+    archiveReceiver: '',
+    minutesRecipientMode: 'ARCHIVE_ONLY',
     isCongVan: false,
     congVanSummary: '',
     isMinutes: false,
@@ -215,7 +422,7 @@ export default function MainApp() {
     approverName: savedSigs.approverName || '',
   });
 
-  const currentSchoolId = orgInfo?.schoolId || 'THCS_CVA';
+  const currentSchoolId = effectiveOrgInfo?.schoolId || 'THCS_CVA';
 
   const {
     suggestions,
@@ -261,33 +468,54 @@ export default function MainApp() {
       if (tenant) {
         if (currentHeaderType === HeaderType.SCHOOL) {
           setOptions((prev: any) => ({ ...prev, docSuffix: tenant.schoolSuffix || '' }));
-        } else if (currentHeaderType === HeaderType.PARTY) {
-          setOptions((prev: any) => ({ ...prev, docSuffix: tenant.partySuffix || '' }));
         }
       }
     }
   }, [currentHeaderType, tenantIdentities, currentSchoolId]);
 
-  const isUploadDisabled = options.isMinutes
-    ? !options.presiderName?.trim() || !options.secretaryName?.trim()
-    : options.isCongVan
-      ? !options.congVanSummary?.trim() || !options.signerTitle?.trim() || !options.signerName?.trim()
-      : options.headerType === HeaderType.DEPARTMENT
-        ? !options.signerTitle?.trim() ||
-          !options.signerName?.trim() ||
-          !options.approverTitle?.trim() ||
-          !options.approverName?.trim()
-        : options.headerType !== HeaderType.NONE &&
-          (!options.signerTitle?.trim() || !options.signerName?.trim());
+  const partyIssuer = resolveLicensedPartyIssuer(effectiveOrgInfo, options);
+  const isPartySuperiorMissing = options.headerType === HeaderType.PARTY && !partyIssuer.valid;
+
+  const recipientValidation =
+    validateRecipientRequirements(options);
+
+  const isUploadDisabled =
+    isPartySuperiorMissing ||
+    (
+      options.isMinutes
+        ? !options.presiderName?.trim() || !options.secretaryName?.trim()
+        : options.isCongVan
+          ? !options.congVanSummary?.trim() || !options.signerTitle?.trim() || !options.signerName?.trim()
+          : options.headerType === HeaderType.DEPARTMENT
+            ? !options.signerTitle?.trim() ||
+              !options.signerName?.trim() ||
+              !options.approverTitle?.trim() ||
+              !options.approverName?.trim()
+            : options.headerType !== HeaderType.NONE &&
+              (!options.signerTitle?.trim() || !options.signerName?.trim())
+    );
 
   const handleFileSelect = (selectedFile: File) => {
-    setFile(selectedFile);
-    setResult(null);
-    setStatus(ProcessingStatus.IDLE);
-  };
+  setFile(selectedFile);
+  setResult(null);
+  setStatus(ProcessingStatus.IDLE);
+  setShowComparison(false);
+};
 
   const handleProcess = async () => {
     if (!file) return;
+    if (options.headerType === HeaderType.PARTY && !resolveLicensedPartyIssuer(effectiveOrgInfo, options).valid) {
+      setShowSettings(true);
+      return;
+    }
+
+    const latestRecipientValidation =
+      validateRecipientRequirements(options);
+
+    if (!latestRecipientValidation.valid) {
+      setShowSettings(true);
+      return;
+    }
 
     const latestAccess = getAccessStatus(authStatus === 'REGISTERED');
 
@@ -307,25 +535,35 @@ export default function MainApp() {
       secretaryName: options.secretaryName,
       approverTitle: options.approverTitle,
       approverName: options.approverName,
-      docSuffix: options.docSuffix,
+      docSuffix: options.headerType === HeaderType.PARTY ? (savedSigs.docSuffix || '') : options.docSuffix,
     };
 
     localStorage.setItem('docFormat_Signatures', JSON.stringify(signatureData));
-    setStatus(ProcessingStatus.PROCESSING);
-    setTrialNotice('');
+setStatus(ProcessingStatus.PROCESSING);
+setShowComparison(false);
+setTrialNotice('');
 
     const finalOptions = {
       ...options,
-      orgInfo: orgInfo ? { ...orgInfo, departmentName: options.departmentName } : undefined,
-      keepOriginalReceivers,
+      ...(options.headerType === HeaderType.PARTY
+        ? createLicensedPartyDocumentOptions(effectiveOrgInfo, options)
+        : { orgInfo: effectiveOrgInfo ? { ...effectiveOrgInfo, departmentName: options.departmentName } : undefined }),
+      keepOriginalReceivers: false,
     };
 
     const res = await processDocx(file, finalOptions, dictionaryData);
 
     setResult(res);
-    setStatus(res.success ? ProcessingStatus.SUCCESS : ProcessingStatus.ERROR);
+setStatus(res.success ? ProcessingStatus.SUCCESS : ProcessingStatus.ERROR);
 
-    if (res.success && latestAccess.mode === 'trial') {
+if (res.success) {
+  setShowComparison(true);
+}
+
+    if (
+      res.success &&
+      latestAccess.mode === 'trial'
+    ) {
       const trialResult = await consumeTrialUse();
 
 const nextRemaining = Math.max(0, trialResult.remaining);
@@ -499,19 +737,34 @@ setTrialRemaining(nextRemaining);
   };
 
   const handleReset = () => {
-  setFile(null);
-  setStatus(ProcessingStatus.IDLE);
-  setResult(null);
-  setShowSettings(false);
+    setFile(null);
+    setStatus(ProcessingStatus.IDLE);
+    setResult(null);
+    setShowSettings(false);
+    setShowComparison(false);
 
-  setOptions((prev: any) => ({
-    ...prev,
-    headerType: HeaderType.NONE,
-    isCongVan: false,
-    isMinutes: false,
-    isDecision: false,
-  }));
-};
+    setOptions((prev: any) => {
+      const docSymbol = String(prev.docSymbol || '').toUpperCase();
+      const docTypeKey = String(prev.docTypeKey || '');
+
+      return {
+        ...prev,
+        headerType: HeaderType.NONE,
+        isCongVan: docSymbol === 'CV',
+        isMinutes: docSymbol === 'BB',
+        isDecision:
+          docTypeKey
+            ? docTypeKey === 'PARTY_QUYET_DINH'
+            : docSymbol === 'QĐ' || docSymbol === 'QD',
+        directRecipients: [],
+        directRecipientsText: '',
+        additionalReceivers: [],
+        additionalReceiversText: '',
+        archiveReceiver: '',
+        minutesRecipientMode: 'ARCHIVE_ONLY',
+      };
+    });
+  };
   const handleActivate = async () => {
     const isSuccess = await handleActivateLicense(setOptions, options);
     if (isSuccess) setShowOrgSettings(false);
@@ -545,15 +798,12 @@ setTrialRemaining(nextRemaining);
         setShowGuide={setShowGuide}
       />
 
-      <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-12 flex-grow w-full">
-        <div className="flex justify-end mb-4">
-          <HelperStatusBadge onClickWhenOffline={handleBadgeClickWhenOffline} />
-        </div>
-
-        <HeroSection />
+<main className="relative z-10 mx-auto w-full max-w-7xl flex-grow px-4 pb-10 pt-6 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-start gap-6">
+          <HeroSection />
 
         {!canUseApp && (
-          <div className="mb-10 p-6 bg-white/80 backdrop-blur-xl border border-rose-100 rounded-3xl flex flex-col items-center justify-center text-center shadow-xl shadow-rose-100/50">
+          <div className="order-3 flex w-full flex-col items-center justify-center rounded-3xl border border-rose-100 bg-white/90 p-6 text-center shadow-xl shadow-rose-100/50 backdrop-blur-xl">
             <div
               className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 ${
                 authStatus === 'PENDING' ? 'bg-amber-50' : 'bg-rose-50'
@@ -596,7 +846,7 @@ setTrialRemaining(nextRemaining);
           </div>
         )}
         {licenseNotice?.status === 'EXPIRED' && (
-  <div className="mb-10 p-5 bg-rose-50/90 backdrop-blur-xl border border-rose-200 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg shadow-rose-500/10">
+          <div className="order-3 flex w-full flex-col items-center justify-between gap-4 rounded-3xl border border-rose-200 bg-rose-50/90 p-5 shadow-lg shadow-rose-500/10 backdrop-blur-xl sm:flex-row">
     <div className="text-center sm:text-left">
       <h3 className="text-base font-black text-rose-800">
         Bản quyền của bạn đã hết hạn sử dụng chính thức
@@ -615,7 +865,7 @@ setTrialRemaining(nextRemaining);
   </div>
 )}
         {canUseApp && isTrialMode && licenseNotice?.status !== 'EXPIRED' && (
-          <div className="mb-10 p-5 bg-amber-50/90 backdrop-blur-xl border border-amber-200 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg shadow-amber-100/50">
+          <div className="order-3 flex w-full flex-col items-center justify-between gap-4 rounded-3xl border border-amber-200 bg-amber-50/90 p-5 shadow-lg shadow-amber-100/50 backdrop-blur-xl sm:flex-row">
             <div className="text-center sm:text-left">
               <h3 className="text-base font-black text-amber-800">
                 Đang sử dụng bản dùng thử
@@ -640,17 +890,19 @@ setTrialRemaining(nextRemaining);
         )}
 
         {canUseApp && (
-          <div className="mb-10">
+          <div className="order-4 w-full">
             <button
               onClick={() => setShowSettings(!showSettings)}
-              className={`flex items-center gap-2 text-sm font-bold mx-auto px-8 py-3.5 rounded-full transition-all duration-300 shadow-md backdrop-blur-md border ${
-                showSettings
-                  ? 'bg-indigo-600 text-white border-indigo-500 shadow-indigo-500/30'
-                  : 'bg-white text-indigo-600 border-indigo-100 hover:bg-indigo-50 hover:shadow-indigo-200/50'
-              }`}
+                  className={`ml-auto flex w-full items-center justify-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold shadow-sm transition-all duration-200 sm:w-auto ${
+  showSettings
+    ? 'border-red-800 bg-red-700 text-yellow-300 shadow-red-500/30 hover:bg-red-800'
+    : 'border-red-700 bg-red-600 text-yellow-300 shadow-red-500/20 hover:bg-red-700 hover:shadow-red-500/30'
+}`}
             >
               <SlidersHorizontal className="w-4 h-4" />
-              <span>Tùy chỉnh Thông số AI</span>
+              <span className="whitespace-nowrap">
+              Thiết lập thông số văn bản
+              </span>
               {showSettings ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
 
@@ -658,9 +910,7 @@ setTrialRemaining(nextRemaining);
               <SettingsPanel
                 options={options}
                 setOptions={setOptions}
-                orgInfo={orgInfo}
-                keepOriginalReceivers={keepOriginalReceivers}
-                setKeepOriginalReceivers={setKeepOriginalReceivers}
+                orgInfo={effectiveOrgInfo}
                 activeField={activeField}
                 isSearching={isSearching}
                 showDropdown={showDropdown}
@@ -675,32 +925,50 @@ setTrialRemaining(nextRemaining);
         )}
 
         <div
-          className={`bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white overflow-hidden relative group ${
+          className={`relative order-2 w-full self-stretch overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-[0_16px_40px_rgba(15,23,42,0.08)] lg:w-[calc(48%-0.75rem)] ${
             !canUseApp ? 'opacity-50 pointer-events-none grayscale' : ''
           }`}
         >
-          <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-violet-500 via-cyan-400 to-indigo-500 opacity-80"></div>
+  <div className="absolute left-0 top-0 h-1 w-full bg-gradient-to-r from-blue-800 via-blue-600 to-cyan-400"></div>
 
-          <div className="p-6 sm:p-10 space-y-8">
+  <div className="flex h-full flex-col space-y-4 p-5 sm:p-6">
             {!file && (
-              <div className="space-y-6 animate-fadeIn">
-                <div className="flex items-center justify-center gap-4 text-sm font-bold text-slate-400 uppercase tracking-[0.2em]">
-                  <span className="w-12 h-px bg-slate-200"></span>
-                  <span className="text-slate-500 flex items-center gap-2">
-                    <UploadCloud className="w-5 h-5" /> Tải lên tài liệu gốc
-                  </span>
-                  <span className="w-12 h-px bg-slate-200"></span>
+              <div className="space-y-4 animate-fadeIn">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                      <UploadCloud className="h-5 w-5" />
+                    </div>
+
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900">
+                        Tải lên văn bản cần chuẩn hóa
+                      </h2>
+
+                      <p className="mt-1 text-sm font-medium text-slate-500">
+                        Hỗ trợ tệp Microsoft Word (.docx)
+                      </p>
+                    </div>
+                  </div>
+
+                  <HelperStatusBadge
+                    onClickWhenOffline={handleBadgeClickWhenOffline}
+                  />
                 </div>
 
-                <div className="bg-slate-50/50 rounded-3xl p-2 border border-dashed border-slate-200 hover:border-violet-300 hover:bg-violet-50/30 transition-all duration-300">
+<div className="rounded-2xl border border-dashed border-blue-200 bg-slate-50/70 p-2 transition-all duration-200 hover:border-blue-400 hover:bg-blue-50/40">
                   <Dropzone
                     onFileSelect={handleFileSelect}
                     disabled={isUploadDisabled || !canUseApp || !hasSelectedHeaderType || !hasSelectedDocSymbol}
                   />
                 </div>
+<div className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-700">
+                  <LockKeyhole className="h-4 w-4" />
+                  Dữ liệu được xử lý trực tiếp trên thiết bị
+                </div>
               </div>
             )}
-
+            
             {file && status !== ProcessingStatus.SUCCESS && (
               <div className="space-y-8 animate-fadeIn max-w-2xl mx-auto">
                 <div className="flex items-center justify-between p-6 bg-white border border-slate-100 rounded-3xl shadow-xl shadow-slate-200/40 relative overflow-hidden group/file">
@@ -734,14 +1002,32 @@ setTrialRemaining(nextRemaining);
                 </div>
 
                 {status === ProcessingStatus.IDLE && (
-                  <button
-                    onClick={handleProcess}
-                    className="w-full py-5 bg-gradient-to-r from-violet-600 via-indigo-600 to-blue-600 hover:from-violet-700 hover:via-indigo-700 hover:to-blue-700 text-white rounded-2xl font-black text-lg shadow-xl shadow-indigo-500/30 hover:shadow-indigo-500/40 transform hover:-translate-y-1 transition-all duration-300 flex items-center justify-center gap-3 group relative overflow-hidden"
-                  >
+                  <div className="space-y-3">
+                    {!recipientValidation.valid && (
+                      <div className="mx-auto max-w-2xl rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm font-bold text-amber-900">
+                        <div className="flex items-start gap-3">
+                          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+                          <span>{recipientValidation.message}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      onClick={handleProcess}
+                      disabled={isUploadDisabled || !hasSelectedHeaderType || !hasSelectedDocSymbol || !recipientValidation.valid}
+                      className={`group relative mx-auto flex w-fit max-w-full items-center justify-center gap-3 overflow-hidden whitespace-nowrap rounded-2xl px-8 py-5 text-base font-black text-white shadow-xl transition-all duration-300 sm:px-10 sm:text-lg ${
+                        isUploadDisabled || !hasSelectedHeaderType || !hasSelectedDocSymbol || !recipientValidation.valid
+                          ? 'cursor-not-allowed bg-slate-400 shadow-slate-300/30 opacity-70'
+                          : 'bg-gradient-to-r from-violet-600 via-indigo-600 to-blue-600 shadow-indigo-500/30 hover:-translate-y-1 hover:from-violet-700 hover:via-indigo-700 hover:to-blue-700 hover:shadow-indigo-500/40'
+                      }`}
+                    >
                     <div className="absolute inset-0 w-full h-full bg-white/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 skew-x-12"></div>
                     <Sparkles className="w-6 h-6 text-cyan-300 group-hover:animate-spin" />
-                    <span className="tracking-wide">THỰC HIỆN CHUẨN HÓA AI</span>
-                  </button>
+                    <span className="tracking-wide">
+  Thực hiện chuẩn hóa văn bản
+</span>
+                    </button>
+                  </div>
                 )}
 
                 {status === ProcessingStatus.PROCESSING && (
@@ -786,7 +1072,7 @@ setTrialRemaining(nextRemaining);
                   </button>
 
                   <button
-                    onClick={handleDownloadPDF}
+                    onClick={() => alert('Chức năng đang xây dựng')}
                     disabled={isExportingPDF}
                     className={`w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white rounded-2xl font-bold text-lg shadow-xl shadow-rose-500/30 flex items-center justify-center gap-3 transform hover:-translate-y-1 transition-all duration-300 ${
                       isExportingPDF ? 'opacity-70 cursor-not-allowed' : ''
@@ -808,7 +1094,14 @@ setTrialRemaining(nextRemaining);
                   </button>
                 </div>
 
-                <DocumentPreview originalFile={file} processedBlob={result.blob} />
+                <button
+  type="button"
+  onClick={() => setShowComparison(true)}
+  className="mx-auto flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-3 text-sm font-extrabold text-indigo-700 transition-colors hover:bg-indigo-100"
+>
+  <Columns className="h-5 w-5" />
+  Mở soi chiếu toàn màn hình
+</button>
               </div>
             )}
 
@@ -837,9 +1130,53 @@ setTrialRemaining(nextRemaining);
             )}
           </div>
         </div>
-      </main>
+        </div>
+      <HomeInformationSections />
+</main>
 
-      <FooterSection />
+{showComparison && file && result?.blob && (
+  <div className="fixed inset-0 z-[10000] bg-slate-950/90 p-2 backdrop-blur-sm sm:p-4">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1900px] flex-col">
+      <div className="mb-2 flex shrink-0 items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xl sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+            <Columns className="h-5 w-5" />
+          </div>
+
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-black text-slate-900 sm:text-lg">
+              Soi chiếu văn bản trước và sau chuẩn hóa
+            </h2>
+
+            <p className="mt-0.5 hidden text-xs font-medium text-slate-500 sm:block">
+              Hai tài liệu được đồng bộ vị trí cuộn để thuận tiện đối chiếu.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowComparison(false)}
+          className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+          aria-label="Đóng màn hình soi chiếu"
+        >
+          <X className="h-5 w-5" />
+          <span className="hidden sm:inline">Đóng</span>
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1">
+        <DocumentPreview
+          originalFile={file}
+          processedBlob={result.blob}
+          isFullscreen
+        />
+      </div>
+    </div>
+  </div>
+)}
+
+<FooterSection />
       {showRenewToast && (
   <div className="fixed bottom-6 right-6 z-[9999] w-[calc(100vw-24px)] max-w-md">
     <div className="rounded-3xl border border-rose-200 bg-white shadow-2xl overflow-hidden">
@@ -933,6 +1270,7 @@ setTrialRemaining(nextRemaining);
         handleCancelRegistration={handleCancelRegistration}
         handleActivate={handleActivate}
         handleRegisterRequest={handleRegisterRequest}
+        handleRestoreLicense={handleRestoreLicense}
         isCheckingLicense={isCheckingLicense}
         licenseNotice={licenseNotice}
       />

@@ -87,14 +87,6 @@ const defaultTrialState: TrialState = {
 };
 
 const getTrialApiBaseUrl = () => {
-  const isLocalhost =
-    window.location.hostname === 'localhost' ||
-    window.location.hostname === '127.0.0.1';
-
-  if (isLocalhost) {
-    return 'https://docformatpro.com/VB/api/trial';
-  }
-
   const baseUrl = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
   return `${baseUrl}/api/trial`;
 };
@@ -313,23 +305,4 @@ export const consumeTrialUse = async (): Promise<TrialConsumeResult> => {
     state,
     remaining: state.remaining,
   };
-};
-
-export const resetTrialForDebug = async () => {
-  const deviceId = await getTrialDeviceId();
-
-  if (!deviceId.startsWith('MYSQL_TRIAL_TEST_')) {
-    localStorage.removeItem(TRIAL_CACHE_KEY);
-    return;
-  }
-
-  await fetch(`${getTrialApiBaseUrl()}/reset-test`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ deviceId }),
-  });
-
-  localStorage.removeItem(TRIAL_CACHE_KEY);
 };

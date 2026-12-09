@@ -272,19 +272,15 @@ export const cleanHeader = (doc: Document, headerType: HeaderType) => {
         }
     }
 
-    const headTables = getNodes(doc, "tbl");
-    for (let i = 0; i < Math.min(8, headTables.length); i++) {
-        const tbl = headTables[i];
-        if (!tbl.parentNode) continue;
-
-        const text = getElementText(tbl);
-
-        if (isDocumentTitleLine(text) || isBodyContentStart(text)) break;
-
-        if (isLikelyHeaderTable(tbl)) {
-            tbl.parentNode.removeChild(tbl);
-        }
-    }
+    /**
+     * Không quét lại các bảng theo phạm vi toàn tài liệu.
+     *
+     * Vòng lặp trực tiếp trên các phần tử con của body ở phía trên
+     * đã xử lý bảng Header và dừng khi gặp tiêu đề hoặc nội dung văn bản.
+     *
+     * Việc lấy các bảng đầu tiên bằng getNodes(doc, "tbl") có thể
+     * nhận nhầm bảng dữ liệu ở giữa văn bản là bảng Header và xóa bảng.
+     */
 };
 
 export const cleanTail = (doc: Document) => {
@@ -322,8 +318,8 @@ export const cleanTail = (doc: Document) => {
         if (hasMedia) { stopTailScan = true; continue; }
 
         const isSigKeyword = signatureKeywords.some(k => upperText.includes(k));
-        const isNoiNhanBullet = (upperText.startsWith("-") || upperText.startsWith("+") || upperText.startsWith("•")) && text.length < 150 && !isSigKeyword;
         const isShortNameOrDate = text.length < 40 && !upperText.includes(":") && !upperText.match(/^[0-9IVX]+\./) && !upperText.startsWith("-");
+        const isNoiNhanBullet = false;
 
         if (isSigKeyword || isNoiNhanBullet || isShortNameOrDate) p.parentNode.removeChild(p);
         else stopTailScan = true;
@@ -405,8 +401,8 @@ export const removeConsecutiveEmptyParagraphs = (doc: Document) => {
 };
 
 /**
- * 🔥 NEW: Xóa MỌI paragraph rỗng trong toàn document (kể cả trong table cell).
- * Bỏ qua paragraph trong bảng được protect (header/signature/underline).
+ * Xóa paragraph rỗng ở ngoài bảng trong toàn document.
+ * Không xóa paragraph bên trong ô bảng để tránh làm hỏng cấu trúc w:tc.
  * Dùng sau khi đã chèn header/signature xong.
  */
 export const removeAllEmptyParagraphsDeep = (
@@ -430,7 +426,13 @@ export const removeAllEmptyParagraphsDeep = (
 
     for (const p of allPs) {
         if (!p.parentNode) continue;
+
+        // Không xóa paragraph bên trong bất kỳ bảng nào.
+        // Mỗi ô bảng DOCX phải luôn còn ít nhất một w:p.
+        if (isTableParagraph(p)) continue;
+
         if (isInProtectedTable(p)) continue;
+
         if (isEmptyParagraph(p)) {
             p.parentNode.removeChild(p);
             removed++;

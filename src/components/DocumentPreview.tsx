@@ -6,11 +6,13 @@ import * as docx from 'docx-preview';
 export interface DocumentPreviewProps {
   originalFile: File | null;
   processedBlob: Blob | null;
+  isFullscreen?: boolean;
 }
 
 export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
   originalFile,
   processedBlob,
+  isFullscreen = false,
 }) => {
   const [viewMode, setViewMode] = useState<'before' | 'after' | 'diff'>('diff');
 
@@ -110,7 +112,13 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
   if (!originalFile || !processedBlob) return null;
 
   return (
-    <div className="mt-8 border border-slate-200 rounded-3xl overflow-hidden shadow-2xl flex flex-col animate-fadeIn text-left">
+    <div
+  className={`flex flex-col overflow-hidden border border-slate-200 text-left shadow-2xl animate-fadeIn ${
+    isFullscreen
+      ? 'h-full min-h-0 rounded-2xl bg-white'
+      : 'mt-8 rounded-3xl'
+  }`}
+>
       <style>{`
         .custom-preview-wrapper .docx-wrapper {
           background-color: transparent !important;
@@ -132,6 +140,19 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
         .preview-scale-single {
           zoom: 0.85;
         }
+        .preview-scale-diff-fullscreen {
+  zoom: 0.72;
+}
+
+.preview-scale-single-fullscreen {
+  zoom: 0.95;
+}
+
+@media (max-width: 1280px) {
+  .preview-scale-diff-fullscreen {
+    zoom: 0.62;
+  }
+}
 
         @media print {
           .preview-scale-diff,
@@ -151,7 +172,7 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
         }
       `}</style>
 
-      <div className="bg-white border-b border-slate-200 p-4 flex flex-wrap justify-center items-center gap-3 relative z-20 shadow-sm">
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-center gap-3 border-b border-slate-200 bg-white p-4 shadow-sm">
         <button
           onClick={() => setViewMode('before')}
           className={`px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition-all duration-300 ${
@@ -186,7 +207,11 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
         </button>
       </div>
 
-      <div className="relative bg-[#525659] w-full min-h-[600px] custom-preview-wrapper">
+      <div
+  className={`relative w-full bg-[#525659] custom-preview-wrapper ${
+    isFullscreen ? 'min-h-0 flex-1' : 'min-h-[600px]'
+  }`}
+>
         {isRendering && (
           <div className="absolute inset-0 z-30 bg-[#525659]/80 backdrop-blur-sm flex flex-col items-center justify-center">
             <div className="relative w-16 h-16 flex items-center justify-center">
@@ -209,7 +234,11 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
         )}
 
         {viewMode === 'diff' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 h-[750px] divide-y lg:divide-y-0 lg:divide-x-4 divide-slate-800">
+  <div
+    className={`grid grid-cols-1 divide-y divide-slate-800 lg:grid-cols-2 lg:divide-x-4 lg:divide-y-0 ${
+      isFullscreen ? 'h-full min-h-0' : 'h-[750px]'
+    }`}
+  >
             <div
               ref={leftScrollRef}
               onScroll={handleScrollLeft}
@@ -220,9 +249,13 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
               </div>
 
               <div
-                ref={leftContainerRef}
-                className="w-full flex justify-center pb-10 preview-scale-diff"
-              />
+  ref={leftContainerRef}
+  className={`flex w-full justify-center pb-10 ${
+    isFullscreen
+      ? 'preview-scale-diff-fullscreen'
+      : 'preview-scale-diff'
+  }`}
+/>
             </div>
 
             <div
@@ -235,30 +268,45 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
               </div>
 
               <div
-                ref={rightContainerRef}
-                id="ai-processed-doc"
-                className="w-full flex justify-center pb-10 preview-scale-diff"
-              />
+  ref={rightContainerRef}
+  id="ai-processed-doc"
+  className={`flex w-full justify-center pb-10 ${
+    isFullscreen
+      ? 'preview-scale-diff-fullscreen'
+      : 'preview-scale-diff'
+  }`}
+/>
             </div>
           </div>
         )}
 
         {viewMode !== 'diff' && (
-          <div className="h-[750px] overflow-auto custom-scrollbar flex justify-center p-4 sm:p-8">
-            <div
-              ref={singleContainerRef}
-              id={viewMode === 'after' ? 'ai-processed-doc' : 'original-doc'}
-              className="w-full flex justify-center pb-10 preview-scale-single"
-            />
-          </div>
-        )}
+  <div
+    className={`overflow-auto custom-scrollbar flex justify-center p-4 sm:p-8 ${
+      isFullscreen ? 'h-full min-h-0' : 'h-[750px]'
+    }`}
+  >
+    <div
+      ref={singleContainerRef}
+      id={viewMode === 'after' ? 'ai-processed-doc' : 'original-doc'}
+      className={`flex w-full justify-center pb-10 ${
+        isFullscreen
+          ? 'preview-scale-single-fullscreen'
+          : 'preview-scale-single'
+      }`}
+    />
+  </div>
+)}
       </div>
 
-      <div className="bg-slate-900 py-3 text-center shadow-inner">
-        <p className="text-[11px] text-slate-400 font-bold uppercase tracking-widest flex items-center justify-center gap-2">
-          <Columns className="w-3.5 h-3.5" /> DocFormat Pro Multi-Diff Engine
-        </p>
-      </div>
+      {!isFullscreen && (
+  <div className="bg-slate-900 py-3 text-center shadow-inner">
+    <p className="flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+      <Columns className="h-3.5 w-3.5" />
+      DocFormat Pro Multi-Diff Engine
+    </p>
+  </div>
+)}
     </div>
   );
 };

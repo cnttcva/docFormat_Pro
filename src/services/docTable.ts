@@ -26,6 +26,32 @@ export const normalizeTables = (doc: Document, options: any) => {
         const tblLayout = getOrCreate(tblPr, "w:tblLayout");
         setAttr(tblLayout, "type", "autofit");
 
+                // Kẻ đầy đủ khung ngoài và đường kẻ bên trong
+        // cho bảng dữ liệu sau khi định dạng.
+        const tblBorders = getOrCreate(
+            tblPr,
+            "w:tblBorders"
+        );
+
+        [
+            "top",
+            "left",
+            "bottom",
+            "right",
+            "insideH",
+            "insideV"
+        ].forEach(side => {
+            const border = getOrCreate(
+                tblBorders,
+                `w:${side}`
+            );
+
+            setAttr(border, "val", "single");
+            setAttr(border, "sz", "4");
+            setAttr(border, "space", "0");
+            setAttr(border, "color", "000000");
+        });
+
         let sttColIndex = -1;
         const rows = getNodes(tbl, "tr");
         

@@ -12,6 +12,14 @@ export enum HeaderType {
   DEPARTMENT = 'DEPARTMENT'
 }
 
+export type PartyOrganizationKind =
+  | 'PARTY_CELL'
+  | 'SCHOOL_PARTY_COMMITTEE';
+
+export type CompliancePolicyId =
+  | 'STATE_ND30_2020'
+  | 'PARTY_QD399_HD05_2026';
+
 export interface OrgInfo {
   governingBody: string;
   orgName: string;
@@ -20,6 +28,10 @@ export interface OrgInfo {
   location: string;
   departmentName?: string;
   partyPosition?: string;
+  partyOrganizationKind?: PartyOrganizationKind;
+  partyOrganizationName?: string;
+  subPartyCells?: string[];
+  subPartyCellCount?: number;
   departments?: string[];
   schoolId?: string;
   receivers?: string[];
@@ -29,6 +41,9 @@ export interface DocxOptions {
   headerType: HeaderType;
   orgInfo?: OrgInfo;
   departmentName?: string;
+  partyOrganizationKind?: PartyOrganizationKind;
+  partySuperiorName?: string;
+  compliancePolicyId?: CompliancePolicyId;
   documentDate?: string;
 
   removeNumbering: boolean;
@@ -59,10 +74,14 @@ export interface DocxOptions {
   signerTitle?: string;
   signerName?: string;
 
+  docTypeKey?: string;
   docSymbol?: string;
   docSuffix?: string;
 
   keepOriginalReceivers?: boolean;
+  directRecipients?: string[];
+  additionalReceivers?: string[];
+  archiveReceiver?: string;
 
   // BIÊN BẢN
   isMinutes?: boolean;
@@ -75,7 +94,7 @@ export interface DocxOptions {
 
   // QUYẾT ĐỊNH
   // HeaderType.SCHOOL + isDecision = Quyết định hành chính nhà trường
-  // HeaderType.PARTY + isDecision = Quyết định của Cấp ủy Chi bộ Đảng
+  // HeaderType.PARTY + isDecision = Quyết định của tổ chức Đảng đã chọn (Chi bộ / Đảng ủy)
   isDecision?: boolean;
 
   // BGH duyệt đối với văn bản tổ chuyên môn

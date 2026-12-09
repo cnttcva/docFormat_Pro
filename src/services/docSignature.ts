@@ -7,7 +7,12 @@ import {
   forceBoldNode,
   forceParagraphBold,
   removeBoldNode
-} from './docUtils';
+} from './docx/docxXmlUtils';
+import {
+  getPartySignatureAuthorityLabel,
+  resolvePartyOrganizationKind,
+  resolvePartyOrgInfoForKind,
+} from './partyOrganizationService';
 
 export const formatSmartDepartmentName = (fullName: string, maxLength: number = 26): string[] => {
   if (!fullName) return [''];
@@ -46,6 +51,181 @@ export const formatSmartDepartmentName = (fullName: string, maxLength: number = 
   }
 
   return [fullName.trim()];
+};
+
+/**
+ * Chỉ định dạng tên Đảng bộ cấp trên trong Header PARTY.
+ *
+ * Quy tắc:
+ * - Tên đủ ngắn: giữ nguyên một dòng.
+ * - Tên dài dạng ĐẢNG BỘ XÃ/PHƯỜNG/THỊ TRẤN:
+ *   dòng 1 kết thúc tại XÃ/PHƯỜNG/THỊ TRẤN;
+ *   toàn bộ tên địa phương chuyển nguyên cụm xuống dòng 2.
+ * - Các dạng khác giữ cách xử lý cũ.
+ *
+ * Hàm này tuyệt đối không được sử dụng cho Header
+ * SCHOOL hoặc DEPARTMENT.
+ */
+const formatSmartPartyUpperName = (
+  fullName: string,
+  safeLineLength: number = 21
+): string[] => {
+  const normalizedName =
+    String(fullName || '')
+      .normalize('NFC')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLocaleUpperCase('vi-VN');
+
+  if (!normalizedName) {
+    return [''];
+  }
+
+  if (
+    normalizedName.length <=
+    safeLineLength
+  ) {
+    return [normalizedName];
+  }
+
+  const administrativePartyBodyMatch =
+    normalizedName.match(
+      /^(ĐẢNG\s+BỘ\s+(?:XÃ|PHƯỜNG|THỊ\s+TRẤN))\s+(.+)$/iu
+    );
+
+  if (
+    administrativePartyBodyMatch?.[1] &&
+    administrativePartyBodyMatch?.[2]
+  ) {
+    return [
+      administrativePartyBodyMatch[1]
+        .replace(/\s+/g, ' ')
+        .trim(),
+      administrativePartyBodyMatch[2]
+        .replace(/\s+/g, ' ')
+        .trim()
+    ];
+  }
+
+  /**
+   * Các dạng tên tổ chức khác tiếp tục sử dụng
+   * thuật toán cũ để không tạo thay đổi ngoài ý muốn.
+   */
+  return formatSmartDepartmentName(
+    normalizedName
+  );
+};
+const formatSmartSchoolName = (
+  fullName: string,
+  safeLineLength: number = 24
+): string[] => {
+  const rawName = String(fullName || '');
+
+  if (!rawName.trim()) {
+    return [''];
+  }
+
+  const normalizedName = rawName
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  /**
+   * Tên ngắn vẫn dùng nguyên thuật toán cũ,
+   * bảo đảm không thay đổi kết quả đang ổn định.
+   */
+  if (normalizedName.length <= safeLineLength) {
+    return formatSmartDepartmentName(rawName);
+  }
+
+  const upperName = normalizedName.toLocaleUpperCase('vi-VN');
+  const schoolSeparator = String.raw`(?:-|–|—|VÀ|&)`;
+
+  /**
+   * Chỉ nhận diện cụm bắt đầu bằng "TRƯỜNG".
+   * Thứ tự đặt từ loại hình dài đến ngắn để không tách nhầm
+   * THCS - THPT ngay sau từ THCS.
+   */
+  const schoolTypePattern = new RegExp(
+    String.raw`\bTRƯỜNG\s+(?:` +
+      String.raw`TRUNG HỌC CƠ SỞ\s*${schoolSeparator}\s*TRUNG HỌC PHỔ THÔNG|` +
+      String.raw`TIỂU HỌC\s*${schoolSeparator}\s*TRUNG HỌC CƠ SỞ|` +
+      String.raw`TIỂU HỌC\s*${schoolSeparator}\s*THCS|` +
+      String.raw`THCS\s*${schoolSeparator}\s*THPT|` +
+      String.raw`TH\s*${schoolSeparator}\s*THCS|` +
+      String.raw`TRUNG HỌC CƠ SỞ|` +
+      String.raw`TRUNG HỌC PHỔ THÔNG|` +
+      String.raw`TIỂU HỌC|` +
+      String.raw`MẦM NON|` +
+      String.raw`THCS|THPT|TH` +
+    String.raw`)\b`
+  );
+
+  const schoolTypeMatch = upperName.match(schoolTypePattern);
+
+  /**
+   * Không phải tên trường được nhận diện:
+   * trả về đúng thuật toán cũ, không mở rộng phạm vi tác động.
+   */
+  if (
+    !schoolTypeMatch ||
+    typeof schoolTypeMatch.index !== 'number'
+  ) {
+    return formatSmartDepartmentName(rawName);
+  }
+
+  const schoolTypeStart = schoolTypeMatch.index;
+  const schoolTypeEnd =
+    schoolTypeStart + schoolTypeMatch[0].length;
+
+  const organizationPrefix = normalizedName
+    .substring(0, schoolTypeStart)
+    .trim();
+
+  const schoolType = normalizedName
+    .substring(schoolTypeStart, schoolTypeEnd)
+    .trim();
+
+  const properSchoolName = normalizedName
+    .substring(schoolTypeEnd)
+    .trim();
+
+  if (!properSchoolName) {
+    return formatSmartDepartmentName(rawName);
+  }
+
+  /**
+   * Trường hợp hành chính:
+   * TRƯỜNG THCS - THPT
+   * NGÔ MÂY
+   */
+  if (!organizationPrefix) {
+    return [schoolType, properSchoolName];
+  }
+
+  const combinedPrefix =
+    `${organizationPrefix} ${schoolType}`.trim();
+
+  /**
+   * Trường hợp tiêu đề Đảng ngắn:
+   * CHI BỘ TRƯỜNG THCS
+   * CHU VĂN AN
+   */
+  if (combinedPrefix.length <= safeLineLength) {
+    return [combinedPrefix, properSchoolName];
+  }
+
+  /**
+   * Trường hợp tiêu đề Đảng liên cấp dài:
+   * CHI BỘ
+   * TRƯỜNG THCS - THPT
+   * NGÔ MÂY
+   */
+  return [
+    organizationPrefix,
+    schoolType,
+    properSchoolName,
+  ];
 };
 
 const normalizeText = (value: string) => {
@@ -95,26 +275,45 @@ const formatCongVanSummary = (summary?: string) => {
     });
 };
 
-const normalizeReceiverEnd = (text: string, index: number, total: number, isParty: boolean) => {
+const normalizeReceiverEnd = (
+  text: string,
+  index: number,
+  total: number,
+  isParty: boolean
+) => {
   let cleanText = normalizeText(text)
     .replace(/\btpt\b/ig, 'TPT')
     .replace(/\bhscb\b/ig, 'HSCB')
     .replace(/\bbt\b/ig, 'BT')
-    .replace(/[\.\,\;]+$/, '');
+    .replace(/[.,;]+$/, '');
 
   if (!cleanText) return cleanText;
 
   if (isParty) {
-    return index === total - 1 ? `${cleanText}.` : `${cleanText},`;
+    const isStorageLine =
+      /^(?:[-+*•–—]\s*)?(?:lưu|luu)\b/i.test(
+        cleanText
+      );
+
+    return isStorageLine
+      ? `${cleanText}.`
+      : `${cleanText};`;
   }
 
-  return index === total - 1 ? `${cleanText}.` : `${cleanText};`;
+  /*
+   * Giữ nguyên hoàn toàn quy tắc hiện có
+   * của School và Department.
+   */
+  return index === total - 1
+    ? `${cleanText}.`
+    : `${cleanText};`;
 };
 
 // FIX: pick non-empty string từ rawOrg, nếu trống/undefined thì dùng fallback.
 // Trước đây dùng `options.orgInfo || { ...defaults }` nên khi UI truyền orgInfo
 // có governingBody/orgName nhưng thiếu partyUpper/partyCell, header Đảng bị
 // mất 2 dòng "ĐẢNG BỘ ... / CHI BỘ ..." vì appendSmartLines nhận chuỗi rỗng.
+
 const buildOrgWithDefaults = (rawOrg: any) => {
   const safe = rawOrg || {};
 
@@ -136,106 +335,139 @@ const buildOrgWithDefaults = (rawOrg: any) => {
       return `ĐẢNG BỘ ${upper.replace(/^ỦY BAN NHÂN DÂN\s+/, '')}`;
     }
 
-    return 'ĐẢNG BỘ XÃ EA KAR';
+    return '';
   };
 
   const buildPartyCellFromOrgName = (orgName: string): string => {
-    return `CHI BỘ ${toUpper(orgName)}`;
+    const cleanOrgName = toUpper(orgName);
+
+    return cleanOrgName
+      ? `CHI BỘ ${cleanOrgName}`
+      : '';
   };
 
-  const governingBody = pickNonEmpty(safe.governingBody, 'UBND XÃ EA KAR');
-  const orgName = pickNonEmpty(safe.orgName, 'TRƯỜNG THCS CHU VĂN AN');
+  const governingBody = pickNonEmpty(safe.governingBody, '');
+  const orgName = pickNonEmpty(safe.orgName, '');
 
   return {
     governingBody,
     orgName,
     partyUpper: pickNonEmpty(safe.partyUpper, buildPartyUpperFromGoverningBody(governingBody)),
     partyCell: pickNonEmpty(safe.partyCell, buildPartyCellFromOrgName(orgName)),
-    location: pickNonEmpty(safe.location, 'Ea Kar'),
+    location: pickNonEmpty(safe.location, ''),
     departmentName: pickNonEmpty(safe.departmentName, 'TỔ CHUYÊN MÔN')
   };
 };
-
-const generateSmartReceivers = (headerType: HeaderType, docType: string, org: any, options: any): string[] => {
-  const type = (docType || '').toUpperCase();
-  const isDecision = options.isDecision === true || type.includes('QUYẾT ĐỊNH');
-
-  // I. VĂN BẢN ĐẢNG / CHI BỘ
-if (headerType === HeaderType.PARTY) {
-  if (isDecision) return [`- Như Điều ...`, `- ${org.partyUpper}`, `- Lưu: Chi bộ`];
-
-  const toViTitleCase = (value: string): string =>
-    String(value || '')
-      .toLocaleLowerCase('vi-VN')
-      .replace(/(^|\s)(\S)/g, (_match, space: string, char: string) => {
-        return `${space}${char.toLocaleUpperCase('vi-VN')}`;
-      });
-
-  const lowerFirstWord = (value: string): string =>
-    String(value || '').replace(/^(\S+)/, firstWord => firstWord.toLocaleLowerCase('vi-VN'));
-
-  const buildPartyCommitteeReceiver = (partyUpper: string): string => {
-    const unitName = String(partyUpper || '')
-      .replace(/^ĐẢNG BỘ\s+/i, '')
-      .trim();
-
-    const formattedUnitName = lowerFirstWord(toViTitleCase(unitName));
-
-    return `Đảng ủy ${formattedUnitName}`;
-  };
-
-  return [
-    `- ${buildPartyCommitteeReceiver(org.partyUpper)}`,
-    '- Cấp ủy chi bộ',
-    '- Đảng viên chi bộ',
-    '- Các tổ chức đoàn thể',
-    '- Lưu Chi bộ'
-  ];
-}
-
-  // II. VĂN BẢN NỘI BỘ / TỔ CHUYÊN MÔN
-  // KHOÁ CỨNG NƠI NHẬN
-  if (headerType === HeaderType.DEPARTMENT) {
-    return [
-      `- Lãnh đạo trường (b/c)`,
-      `- Thành viên tổ chuyên môn (t/h)`,
-      `- Lưu: HSTCM`
-    ];
-  }
-
-  // III. VĂN BẢN HÀNH CHÍNH NHÀ TRƯỜNG
-// Nơi nhận dùng cơ quan chủ quản theo license hiện tại, không hard-code địa phương.
-if (headerType === HeaderType.SCHOOL) {
-  const governingBodyText = String(org?.governingBody || '').trim();
-
-  const receiverGoverningBody = governingBodyText
-    .toLowerCase()
-    .replace(/^ubnd\s+/, 'UBND ')
-    .replace(/(^|\s)([a-zà-ỹ])/g, (_match, space, char) => `${space}${char.toUpperCase()}`)
-    .replace(
-      /^UBND\s+(Xã|Phường|Thị Trấn)\s+/i,
-      (_match, unit) => `UBND ${String(unit).toLowerCase()} `
-    );
-
-  return [
-    `- ${receiverGoverningBody} (b/c)`,
-    `- Phòng Văn hoá - Xã hội (b/c)`,
-    `- Lãnh đạo trường`,
-    `- Các tổ chuyên môn`,
-    `- Các bộ phận liên quan`,
-    `- Lưu: VT`
-  ];
-}
-
-  return [`- Lưu: VT`];
+const normalizeReceiverInput = (value: unknown): string => {
+  return String(value || '')
+    .normalize('NFC')
+    .replace(/^[\s\-+*•–—]+/, '')
+    .replace(/[.;,]+$/, '')
+    .trim();
 };
 
-export const createHeaderTemplate = (doc: Document, options: any): Element => {
+const normalizeReceiverList = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .map(normalizeReceiverInput)
+    .filter(Boolean);
+};
+
+const shouldReferenceDirectRecipients = (
+  options: any
+): boolean => {
+  const symbol =
+    String(options?.docSymbol || '')
+      .normalize('NFC')
+      .trim()
+      .toLocaleUpperCase('vi-VN');
+
+  if (options?.headerType === HeaderType.PARTY) {
+    return (
+      options?.isCongVan === true ||
+      options?.docTypeKey === 'PARTY_TO_TRINH'
+    );
+  }
+
+  return (
+    options?.isCongVan === true ||
+    symbol === 'TTR' ||
+    symbol === 'BC'
+  );
+};
+
+const generateSmartReceivers = (
+  _headerType: HeaderType,
+  _docType: string,
+  _org: any,
+  options: any,
+  _sourceText = ''
+): string[] => {
+  const directRecipients =
+    normalizeReceiverList(
+      options?.directRecipients
+    );
+
+  const additionalReceivers =
+    normalizeReceiverList(
+      options?.additionalReceivers
+    );
+
+  const configuredArchive =
+    normalizeReceiverInput(
+      options?.archiveReceiver
+    );
+
+  const result: string[] = [];
+
+  if (
+    shouldReferenceDirectRecipients(options) &&
+    directRecipients.length > 0
+  ) {
+    result.push('- Như trên');
+  }
+
+  additionalReceivers.forEach(item => {
+    result.push(`- ${item}`);
+  });
+
+  if (configuredArchive) {
+    result.push(`- ${configuredArchive}`);
+  }
+
+  return result;
+};
+
+export const createHeaderTemplate = (doc: Document, options: any): Node => {
   const createElement = (tagName: string) => doc.createElementNS(W_NS, tagName);
 
   // FIX: merge per-field thay vì `options.orgInfo || {defaults}` để tránh
   // mất header khi orgInfo có một số field nhưng thiếu partyUpper/partyCell.
-  const org = buildOrgWithDefaults(options.orgInfo);
+  const rawHeaderOrgInfo = {
+    ...(options.orgInfo || {}),
+    partyUpper:
+      String(options.partySuperiorName || '').trim() ||
+      options.orgInfo?.partyUpper,
+  };
+
+  const headerOrgInfo =
+    options.headerType === HeaderType.PARTY
+      ? (
+          resolvePartyOrgInfoForKind(
+            rawHeaderOrgInfo,
+            resolvePartyOrganizationKind(
+              options.partyOrganizationKind,
+              rawHeaderOrgInfo.partyCell || ''
+            )
+          ) ||
+          rawHeaderOrgInfo
+        )
+      : rawHeaderOrgInfo;
+
+  const org = buildOrgWithDefaults(
+    headerOrgInfo
+  );
 
   const createStyledP = (
     text: string,
@@ -343,6 +575,53 @@ export const createHeaderTemplate = (doc: Document, options: any): Element => {
   ) => {
     const lines = formatSmartDepartmentName(String(text || '').toUpperCase());
     lines.forEach(line => tc.appendChild(createStyledP(line, isBold, isItalic, customSize)));
+  };
+
+    /**
+   * Chỉ dùng cho dòng Đảng bộ cấp trên
+   * trong Header của nhánh PARTY.
+   *
+   * Không sử dụng cho School hoặc Department.
+   */
+  const appendSmartPartyUpperLines = (
+    tc: Element,
+    text: string,
+    isBold: boolean,
+    isItalic: boolean = false,
+    customSize?: number
+  ): void => {
+    const lines =
+      formatSmartPartyUpperName(
+        String(text || '')
+      );
+
+    lines.forEach(line => {
+      tc.appendChild(
+        createStyledP(
+          line,
+          isBold,
+          isItalic,
+          customSize
+        )
+      );
+    });
+  };
+    const appendSmartSchoolLines = (
+    tc: Element,
+    text: string,
+    isBold: boolean,
+    isItalic: boolean = false,
+    customSize?: number
+  ) => {
+    const lines = formatSmartSchoolName(
+      String(text || '').toLocaleUpperCase('vi-VN')
+    );
+
+    lines.forEach(line => {
+      tc.appendChild(
+        createStyledP(line, isBold, isItalic, customSize)
+      );
+    });
   };
 
   const appendSafeTable = (tc: Element, tbl: Element) => {
@@ -538,36 +817,55 @@ export const createHeaderTemplate = (doc: Document, options: any): Element => {
   });
 
   const docDate = options.documentDate ? new Date(options.documentDate) : new Date();
-  const day = String(docDate.getDate());
-  const month = String(docDate.getMonth() + 1);
+  const dayNumber = docDate.getDate();
+  const monthNumber = docDate.getMonth() + 1;
+  const day =
+    dayNumber < 10
+      ? String(dayNumber).padStart(2, '0')
+      : String(dayNumber);
+  const month =
+    monthNumber < 3
+      ? String(monthNumber).padStart(2, '0')
+      : String(monthNumber);
   const year = docDate.getFullYear();
   const currentDateStr = `${org.location}, ngày ${day} tháng ${month} năm ${year}`;
 
   const congVanSummaryLines = formatCongVanSummary(options.congVanSummary);
 
+    
+
   switch (options.headerType) {
     case HeaderType.PARTY: {
-      let partySymbolStr = 'Số: ...-.../CB';
+      let partySymbolStr = 'Số ...-.../CB';
 
       if (options.docSymbol || options.docSuffix) {
         const symbol = options.docSymbol || '...';
         const suffix = options.docSuffix || 'CB';
-        partySymbolStr = `Số: ...-${symbol}/${suffix}`;
+        partySymbolStr = `Số ...-${symbol}/${suffix}`;
       }
 
-      appendSmartLines(tc1, org.partyUpper, false, false, 14);
-      appendSmartLines(tc1, org.partyCell, true, false, 14);
-      tc1.appendChild(createStyledP('*', false, false));
-      tc1.appendChild(createStyledP(partySymbolStr, false, false));
+      if (String(org.partyUpper || '').trim()) {
+        appendSmartPartyUpperLines(
+          tc1,
+          org.partyUpper,
+          false,
+          false,
+          14
+        );
+      }
+
+      appendSmartSchoolLines(tc1, org.partyCell, true, false, 14);
+      tc1.appendChild(createStyledP('*', false, false, 14));
+      tc1.appendChild(createStyledP(partySymbolStr, false, false, 14));
 
       if (options.isCongVan && congVanSummaryLines.length > 0) {
         congVanSummaryLines.forEach(line => {
-          tc1.appendChild(createStyledP(line, false, false, 12));
+          tc1.appendChild(createStyledP(line, false, true, 12));
         });
       }
 
       tc2.appendChild(createMottoP('ĐẢNG CỘNG SẢN VIỆT NAM', true, 15));
-      appendSafeTable(tc2, createMottoLineTable('4100'));
+      appendSafeTable(tc2, createMottoLineTable('4082'));
       tc2.appendChild(createStyledP('', false, false));
       tc2.appendChild(createStyledP(currentDateStr, false, true, 14));
       break;
@@ -578,7 +876,7 @@ export const createHeaderTemplate = (doc: Document, options: any): Element => {
 
       // Văn bản nội bộ / Tổ chuyên môn:
       // Có Quốc hiệu - Tiêu ngữ, nhưng KHÔNG có số văn bản.
-      appendSmartLines(tc1, org.orgName, false);
+      appendSmartSchoolLines(tc1, org.orgName, false);
       appendSmartLines(tc1, deptName, true);
       appendSafeTable(tc1, createShortLineTable());
       tc1.appendChild(createStyledP('', false, false));
@@ -609,7 +907,7 @@ export const createHeaderTemplate = (doc: Document, options: any): Element => {
       }
 
       appendSmartLines(tc1, org.governingBody, false);
-      appendSmartLines(tc1, org.orgName, true);
+      appendSmartSchoolLines(tc1, org.orgName, true);
       appendSafeTable(tc1, createShortLineTable());
       tc1.appendChild(createStyledP('', false, false));
       tc1.appendChild(createStyledP(schoolSymbolStr, false, false));
@@ -636,7 +934,30 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
   const createElement = (tagName: string) => doc.createElementNS(W_NS, tagName);
 
   // FIX: dùng cùng helper merge để tránh thiếu field gây ra dòng rỗng/nội dung sai.
-  const org = buildOrgWithDefaults(options.orgInfo);
+  const rawSignatureOrgInfo = {
+    ...(options.orgInfo || {}),
+    partyUpper:
+      String(options.partySuperiorName || '').trim() ||
+      options.orgInfo?.partyUpper,
+  };
+
+  const signatureOrgInfo =
+    options.headerType === HeaderType.PARTY
+      ? (
+          resolvePartyOrgInfoForKind(
+            rawSignatureOrgInfo,
+            resolvePartyOrganizationKind(
+              options.partyOrganizationKind,
+              rawSignatureOrgInfo.partyCell || ''
+            )
+          ) ||
+          rawSignatureOrgInfo
+        )
+      : rawSignatureOrgInfo;
+
+  const org = buildOrgWithDefaults(
+    signatureOrgInfo
+  );
 
   const createTightP = (
     text: string,
@@ -887,13 +1208,19 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
     emptyTc.appendChild(createTightP('', false, false, false, 'center', 12));
 
     const minutesReceivers =
-      options.headerType === HeaderType.SCHOOL || options.headerType === HeaderType.DEPARTMENT
-        ? generateSmartReceivers(options.headerType, docType, org, options)
-        : (options.extractedReceivers && options.extractedReceivers.length > 0)
-          ? options.extractedReceivers
-          : generateSmartReceivers(options.headerType, docType, org, options);
+      generateSmartReceivers(
+        options.headerType,
+        docType,
+        org,
+        options,
+        doc.documentElement?.textContent || ''
+      );
 
-    appendReceivers(receiverTc, minutesReceivers, false);
+    appendReceivers(
+      receiverTc,
+      minutesReceivers,
+      options.headerType === HeaderType.PARTY
+    );
 
     return tbl;
   }
@@ -910,20 +1237,36 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
   const isDecision = options.isDecision === true || docType?.toUpperCase?.().includes('QUYẾT ĐỊNH');
 
   const finalReceivers =
-  options.headerType === HeaderType.PARTY ||
-  options.headerType === HeaderType.SCHOOL ||
-  options.headerType === HeaderType.DEPARTMENT
-    ? generateSmartReceivers(options.headerType, docType, org, options)
-    : (options.extractedReceivers && options.extractedReceivers.length > 0)
-      ? options.extractedReceivers
-      : generateSmartReceivers(options.headerType, docType, org, options);
+    generateSmartReceivers(
+      options.headerType,
+      docType,
+      org,
+      options,
+      doc.documentElement?.textContent || ''
+    );
 
   switch (options.headerType) {
     case HeaderType.PARTY: {
       appendReceivers(tc1, finalReceivers, true);
 
-      tc2.appendChild(createTightP('T/M CHI BỘ', true, false, false, 'center', 14));
-      const sTitleParty = signerTitle || 'BÍ THƯ';
+      const partySignatureAuthorityLabel =
+        getPartySignatureAuthorityLabel(
+          org.partyCell
+        ) || 'T/M CHI BỘ';
+
+      tc2.appendChild(
+        createTightP(
+          partySignatureAuthorityLabel,
+          true,
+          false,
+          false,
+          'center',
+          14
+        )
+      );
+
+      const sTitleParty =
+        signerTitle || 'BÍ THƯ';
       tc2.appendChild(createTightP(sTitleParty, true, false, false, 'center', 14));
       addBlankLines(tc2, getBlankLinesForStamp(sTitleParty));
       if (signerName) tc2.appendChild(createTightP(signerName, true, false, false, 'center', 14));

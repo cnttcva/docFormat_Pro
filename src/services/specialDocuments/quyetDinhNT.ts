@@ -87,43 +87,14 @@ const cleanSignerName = (name: string): string => {
     .join(' ');
 };
 
-const isChiBoDecisionLike = (options: any, docType: string, doc?: Document): boolean => {
-  const type = normalizeForDetect(docType || '');
-  const specialType = normalizeForDetect(String(options?.specialDocumentType || ''));
-  const optionDocType = normalizeForDetect(String(options?.docType || ''));
-  const headerType = normalizeForDetect(String(options?.headerType || ''));
-  const bodyText = doc ? normalizeForDetect(doc.documentElement?.textContent || '') : '';
-
-  return (
-    options?.isChiBoDecision === true ||
-    options?.isPartyDecision === true ||
-    specialType.includes('CHI BO') ||
-    specialType.includes('CAP UY CHI BO') ||
-    specialType.includes('QUYET DINH CHI BO') ||
-    optionDocType.includes('CHI BO') ||
-    optionDocType.includes('CAP UY CHI BO') ||
-    type.includes('CHI BO') ||
-    type.includes('CAP UY CHI BO') ||
-    headerType.includes('PARTY') ||
-    headerType.includes('DANG') ||
-    bodyText.includes('CHI BO QUYET DINH') ||
-    bodyText.includes('CAP UY CHI BO') ||
-    bodyText.includes('CHI UY CHI BO') ||
-    bodyText.includes('DANG CONG SAN VIET NAM') && bodyText.includes('CHI BO')
-  );
-};
-
-const isQuyetDinhNT = (options: any, docType: string, doc?: Document): boolean => {
-  const type = normalizeForDetect(docType || '');
-
-  /**
-   * Chặn Quyết định Chi bộ/Đảng rơi nhầm vào module Quyết định nhà trường.
-   * Nếu không chặn, chỉ cần headerType còn là SCHOOL và isDecision=true
-   * thì module này sẽ sinh sai khối Nơi nhận/chữ ký cho văn bản Chi bộ.
-   */
-  if (isChiBoDecisionLike(options, docType, doc)) {
-    return false;
-  }
+const isQuyetDinhNT = (
+  options: any,
+  docType: string
+): boolean => {
+  const type =
+    normalizeForDetect(
+      docType || ''
+    );
 
   return (
     options?.headerType === HeaderType.SCHOOL &&
@@ -1819,12 +1790,196 @@ const insertBeforeSectPrOrAppendToBody = (body: Element, node: Node): void => {
   }
 };
 
+const createQuyetDinhNTAttachmentSignerBlock = (
+  doc: Document,
+  options: any,
+  docType: string
+): Element => {
+  const signerBlock =
+    createQuyetDinhNTSignatureBlock(
+      doc,
+      options,
+      docType
+    );
+
+  const rows = getTableRows(signerBlock);
+  const firstRow = rows[0];
+
+  if (!firstRow) {
+    return signerBlock;
+  }
+
+  const cells = getTableCells(firstRow);
+  const leftCell = cells[0];
+
+  if (!leftCell) {
+    return signerBlock;
+  }
+
+  while (leftCell.firstChild) {
+    leftCell.removeChild(leftCell.firstChild);
+  }
+
+  leftCell.appendChild(
+    createP(doc, '', {
+      align: 'left',
+      size: 12
+    })
+  );
+
+  const signerRuns = Array.from(
+    signerBlock.getElementsByTagNameNS(
+      W_NS,
+      'r'
+    )
+  ) as Element[];
+
+  signerRuns.forEach(run => {
+    const rPr = getOrCreate(
+      run,
+      'w:rPr'
+    );
+
+    const rFonts = getOrCreate(
+      rPr,
+      'w:rFonts'
+    );
+
+    setAttr(
+      rFonts,
+      'ascii',
+      'Times New Roman'
+    );
+
+    setAttr(
+      rFonts,
+      'hAnsi',
+      'Times New Roman'
+    );
+
+    setAttr(
+      rFonts,
+      'eastAsia',
+      'Times New Roman'
+    );
+
+    setAttr(
+      rFonts,
+      'cs',
+      'Times New Roman'
+    );
+  });
+
+  return signerBlock;
+};
+
+export const insertQuyetDinhNTAttachmentSignerAfterRestore = (
+  doc: Document,
+  body: Element,
+  options: any
+): boolean => {
+  const docType = String(
+    options?.docType || ''
+  );
+
+  if (
+    !isQuyetDinhNT(
+      options,
+      docType
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    !cleanSignerName(
+      options?.signerName
+    )
+  ) {
+    return false;
+  }
+
+  const signerBlock =
+    createQuyetDinhNTAttachmentSignerBlock(
+      doc,
+      options,
+      docType
+    );
+
+  const blocks =
+    getDirectBodyBlocks(body);
+
+  for (
+    let index = blocks.length - 1;
+    index >= 0;
+    index--
+  ) {
+    const block = blocks[index];
+    const localName =
+      getLocalName(block);
+
+    if (localName === 'sectPr') {
+      continue;
+    }
+
+    const blockText = getText(block);
+
+    if (!blockText) {
+      continue;
+    }
+
+    if (localName === 'tbl') {
+      const paragraphs = Array.from(
+        block.getElementsByTagNameNS(
+          W_NS,
+          'p'
+        )
+      ) as Element[];
+
+      const hasSignerTitle =
+        paragraphs.some(paragraph => {
+          const text =
+            normalizeForDetect(
+              getText(paragraph)
+            );
+
+          return (
+            text === 'HIEU TRUONG' ||
+            text === 'PHO HIEU TRUONG' ||
+            text === 'KT. HIEU TRUONG'
+          );
+        });
+
+      if (
+        hasSignerTitle &&
+        block.parentNode === body
+      ) {
+        body.replaceChild(
+          signerBlock,
+          block
+        );
+
+        return true;
+      }
+    }
+
+    break;
+  }
+
+  insertBeforeSectPrOrAppendToBody(
+    body,
+    signerBlock
+  );
+
+  return true;
+};
+
 export const insertQuyetDinhNTSignatureBlock = (
   doc: Document,
   options: any,
   docType: string
 ): boolean => {
-  if (!isQuyetDinhNT(options, docType, doc)) return false;
+  if (!isQuyetDinhNT(options, docType)) return false;
 
   const body = getBody(doc);
   if (!body) return false;
@@ -1854,6 +2009,12 @@ export const insertQuyetDinhNTSignatureBlock = (
     const signatureBlock = createQuyetDinhNTSignatureBlock(doc, options, docType);
     const pageBreakBeforeAttachment = createPageBreakParagraph(doc);
     const attachmentHeader = createQuyetDinhNTAttachmentStandardHeader(doc, options);
+    const attachmentSignerBlock =
+      createQuyetDinhNTAttachmentSignerBlock(
+        doc,
+        options,
+        docType
+      );
 
     const attachmentFragment = extractBodyBlocksFrom(doc, body, attachmentStart);
 
@@ -1861,6 +2022,7 @@ export const insertQuyetDinhNTSignatureBlock = (
     insertBeforeSectPrOrAppendToBody(body, pageBreakBeforeAttachment);
     insertBeforeSectPrOrAppendToBody(body, attachmentHeader);
     insertBeforeSectPrOrAppendToBody(body, attachmentFragment);
+    insertBeforeSectPrOrAppendToBody(body, attachmentSignerBlock);
 
     normalizeQuyetDinhNTMainHeadingSpacing(doc);
 

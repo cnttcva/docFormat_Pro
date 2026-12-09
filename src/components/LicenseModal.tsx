@@ -1,3 +1,8 @@
+import {
+  parseSubPartyCellsText,
+  validateLicensePartyProfile,
+  transitionLicensePartyKind,
+} from '../services/licensePartyProfileService';
 // File: src/components/LicenseModal.tsx
 import React, { useState, useEffect } from 'react';
 import {
@@ -19,8 +24,11 @@ import {
   Laptop,
   Sparkles,
 } from 'lucide-react';
+import {
+  analyzeSchoolModel,
+} from '../services/schoolModelService';
 
-type ViewMode = 'SELECT' | 'NEW' | 'EXISTING';
+type ViewMode = 'SELECT' | 'NEW' | 'EXISTING' | 'RESTORE';
 
 type LicenseNotice = {
   type?: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
@@ -207,6 +215,7 @@ export const LicenseModal = ({
   handleCancelRegistration,
   handleActivate,
   handleRegisterRequest,
+  handleRestoreLicense,
 
   // Hai prop này đã có trong useLicenseAuth.ts bản mới.
   // Nếu MainApp chưa truyền vào thì vẫn chạy bình thường.
@@ -223,7 +232,16 @@ export const LicenseModal = ({
   const licenseExpiresAt = orgInfo?.expiresAt || orgInfo?.expires_at || null;
   const licenseRemainingDays = getLicenseRemainingDays(licenseExpiresAt);
   const isLicenseExpiringSoon = licenseRemainingDays !== null && licenseRemainingDays > 0 && licenseRemainingDays <= 5;
-  const isLicenseExpired = licenseRemainingDays !== null && licenseRemainingDays <= 0;
+  const isLicenseExpired =
+    licenseRemainingDays !== null &&
+    licenseRemainingDays <= 0;
+
+  const schoolModelAnalysis =
+    analyzeSchoolModel(
+      orgFormValues?.orgName || '',
+      orgFormValues?.governingBody || ''
+    );
+
   useEffect(() => {
     if (isOpen && authStatus === 'UNREGISTERED') {
       setViewMode('SELECT');
@@ -260,6 +278,11 @@ export const LicenseModal = ({
     setViewMode('NEW');
   };
 
+  const goRestore = () => {
+  resetLocalError();
+  setViewMode('RESTORE');
+};
+
   const onSubmitExisting = async () => {
     const schoolId = normalizeSchoolIdInput(schoolIdInput);
 
@@ -289,6 +312,27 @@ export const LicenseModal = ({
       phone: phone.trim(),
     });
   };
+const onSubmitRestore = async () => {
+  const schoolId = normalizeSchoolIdInput(schoolIdInput);
+
+  if (!schoolId) {
+    setLocalError('Vui lòng nhập Mã đơn vị / School ID đã đăng ký bản quyền.');
+    return;
+  }
+
+  if (!phone.trim()) {
+    setLocalError('Vui lòng nhập Số điện thoại/Zalo đã dùng để đăng ký bản quyền.');
+    return;
+  }
+
+  resetLocalError();
+
+  await handleRestoreLicense({
+    schoolId,
+    phoneOrZalo: phone.trim(),
+    deviceName: deviceName.trim(),
+  });
+};
 
   const onSubmitNewSchool = async () => {
     const requestedSchoolId = normalizeSchoolIdInput(orgFormValues.schoolId || '');
@@ -300,6 +344,14 @@ export const LicenseModal = ({
 
     if (!requestedSchoolId) {
       setLocalError('Vui lòng nhập Mã định danh mong muốn, ví dụ: THCS_CVA.');
+      return;
+    }
+
+    const partyValidation =
+      validateLicensePartyProfile(orgFormValues);
+
+    if (!partyValidation.valid) {
+      setLocalError(partyValidation.message);
       return;
     }
 
@@ -571,6 +623,23 @@ export const LicenseModal = ({
               </div>
 
               <DeviceIdBox compact />
+              <button
+              onClick={goRestore}
+              className="w-full group text-left bg-white border-2 border-emerald-200 hover:border-emerald-500 p-5 rounded-3xl flex items-center gap-4 transition-all hover:shadow-lg"
+>
+              <div className="bg-emerald-50 group-hover:bg-emerald-100 p-4 rounded-2xl transition-colors">
+              <RefreshCw className="w-8 h-8 text-emerald-500 group-hover:text-emerald-600" />
+              </div>
+
+              <div className="flex-1">
+              <h4 className="text-lg font-black text-slate-800 group-hover:text-emerald-700">
+              Đã có bản quyền? Khôi phục kích hoạt
+              </h4>
+              <p className="text-sm text-slate-500 mt-1 leading-6">
+              Dành cho trường hợp đã được cấp bản quyền nhưng bị mất dữ liệu trình duyệt.
+    </p>
+  </div>
+</button>
 
               <button
                 onClick={goExisting}
@@ -615,6 +684,74 @@ export const LicenseModal = ({
               <AlertCircle className="w-4 h-4" /> {localError}
             </div>
           )}
+          {authStatus === 'UNREGISTERED' && viewMode === 'RESTORE' && (
+  <div className="space-y-5 animate-fadeIn">
+    <button
+      onClick={goSelect}
+      className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-slate-800 mb-2"
+    >
+      <ArrowLeft className="w-4 h-4" /> Quay lại lựa chọn
+    </button>
+
+    <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-2xl flex gap-3 text-emerald-800 text-sm">
+      <RefreshCw className="w-5 h-5 shrink-0 text-emerald-600 mt-0.5" />
+      <p className="leading-6">
+        Dành cho trường hợp đơn vị đã được cấp bản quyền nhưng trình duyệt bị xoá dữ liệu. 
+        Hệ thống sẽ kiểm tra theo <strong>Mã đơn vị</strong> và <strong>Số điện thoại/Zalo đã đăng ký</strong>.
+      </p>
+    </div>
+
+    <DeviceIdBox compact />
+
+    <div className="space-y-4 bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
+      <div>
+        <FieldLabel required>Mã đơn vị / School ID đã đăng ký</FieldLabel>
+        <TextInput
+          value={schoolIdInput}
+          onChange={(value) => setSchoolIdInput(normalizeSchoolIdInput(value))}
+          placeholder="VD: THCS_CVA"
+          mono
+          className="text-lg"
+        />
+      </div>
+
+      <div>
+        <FieldLabel required>Số điện thoại/Zalo đã dùng để đăng ký</FieldLabel>
+        <TextInput
+          value={phone}
+          onChange={setPhone}
+          placeholder="VD: 090xxxxxxx"
+          className="text-lg"
+        />
+      </div>
+
+      <div>
+        <FieldLabel>Tên máy / ghi chú thiết bị</FieldLabel>
+        <TextInput
+          value={deviceName}
+          onChange={setDeviceName}
+          placeholder="VD: Máy văn thư, máy Hiệu trưởng..."
+          className="text-lg"
+        />
+      </div>
+
+      {localError && (
+        <div className="p-3 bg-rose-50 text-rose-600 text-sm font-bold rounded-xl flex items-center gap-2 border border-rose-100">
+          <AlertCircle className="w-4 h-4" /> {localError}
+        </div>
+      )}
+
+      <button
+        onClick={onSubmitRestore}
+        disabled={isCheckingLicense}
+        className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black py-4 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2"
+      >
+        <RefreshCw className="w-5 h-5" />
+        {isCheckingLicense ? 'Đang khôi phục...' : 'Khôi phục kích hoạt bản quyền'}
+      </button>
+    </div>
+  </div>
+)}
 
           {authStatus === 'UNREGISTERED' && viewMode === 'EXISTING' && (
             <div className="space-y-5 animate-fadeIn">
@@ -634,7 +771,7 @@ export const LicenseModal = ({
               </div>
 
               <DeviceIdBox compact />
-
+              
               <div className="space-y-4 bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
                 <div>
                   <FieldLabel required>Mã định danh trường</FieldLabel>
@@ -767,6 +904,63 @@ export const LicenseModal = ({
                     />
                   </div>
                 </div>
+                                </div>
+
+                {orgFormValues.orgName?.trim() && (
+                  <div
+                    className={`rounded-2xl border p-4 ${
+                      schoolModelAnalysis.warning
+                        ? 'bg-amber-50 border-amber-200'
+                        : 'bg-sky-50 border-sky-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <Info
+                        className={`w-5 h-5 shrink-0 mt-0.5 ${
+                          schoolModelAnalysis.warning
+                            ? 'text-amber-600'
+                            : 'text-sky-600'
+                        }`}
+                      />
+
+                      <div className="min-w-0">
+                        <p className="text-sm font-black text-slate-800">
+                          Nhận diện mô hình trường học
+                        </p>
+
+                        <p className="text-sm text-slate-700 mt-1 leading-6">
+                          Mô hình:{' '}
+                          <strong>
+                            {schoolModelAnalysis.model.label}
+                          </strong>
+                        </p>
+
+                        <p className="text-sm text-slate-700 leading-6">
+                          Cấp quản lý dự kiến:{' '}
+                          <strong>
+                            {
+                              schoolModelAnalysis.model
+                                .expectedManagementLabel
+                            }
+                          </strong>
+                        </p>
+
+                        {schoolModelAnalysis.warning && (
+                          <p className="text-sm font-bold text-amber-800 mt-2 leading-6">
+                            {schoolModelAnalysis.warning}
+                          </p>
+                        )}
+
+                        <p className="text-xs text-slate-500 mt-2 leading-5">
+                          Thông tin này chỉ dùng để kiểm tra và cảnh báo;
+                          hệ thống không tự động thay đổi ô Cơ quan chủ quản.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div>
 
                 <div>
                   <FieldLabel>Danh sách tổ/bộ phận</FieldLabel>
@@ -781,35 +975,118 @@ export const LicenseModal = ({
                     placeholder="VD: Tổ Toán - Tin học, Tổ Văn phòng"
                   />
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
                   <div>
-                    <FieldLabel>Đảng bộ cấp trên</FieldLabel>
-                    <TextInput
-                      value={orgFormValues.partyUpper || ''}
-                      onChange={value =>
-                        setOrgFormValues({
-                          ...orgFormValues,
-                          partyUpper: value,
-                        })
-                      }
-                      placeholder="VD: Đảng bộ xã Ea Kar"
-                    />
+                    <FieldLabel>Tổ chức Đảng tại trường</FieldLabel>
+                    <select
+                      value={orgFormValues.partyOrganizationKind || ''}
+                      onChange={event => {
+                        const partyOrganizationKind =
+                          event.target.value as
+                            | ''
+                            | 'PARTY_CELL'
+                            | 'SCHOOL_PARTY_COMMITTEE';
+
+                        setOrgFormValues((previous: typeof orgFormValues) =>
+                          transitionLicensePartyKind(previous, partyOrganizationKind)
+                        );
+                        resetLocalError();
+                      }}
+                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+                    >
+                      <option value="">Không khai báo</option>
+                      <option value="PARTY_CELL">
+                        Chi bộ trường
+                      </option>
+                      <option value="SCHOOL_PARTY_COMMITTEE">
+                        Đảng bộ cơ sở (Đảng ủy trường)
+                      </option>
+                    </select>
                   </div>
 
-                  <div>
-                    <FieldLabel>Chi bộ</FieldLabel>
-                    <TextInput
-                      value={orgFormValues.partyCell || ''}
-                      onChange={value =>
-                        setOrgFormValues({
-                          ...orgFormValues,
-                          partyCell: value,
-                        })
-                      }
-                      placeholder="VD: Chi bộ trường THCS Chu Văn An"
-                    />
-                  </div>
+                  {orgFormValues.partyOrganizationKind && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <FieldLabel required>Đảng bộ cấp trên trực tiếp</FieldLabel>
+                        <TextInput
+                          value={orgFormValues.partyUpper || ''}
+                          onChange={value =>
+                            setOrgFormValues({
+                              ...orgFormValues,
+                              partyUpper: value,
+                            })
+                          }
+                          placeholder="VD: ĐẢNG BỘ XÃ EA KAR"
+                        />
+                      </div>
+
+                      <div>
+                        <FieldLabel required>
+                          {orgFormValues.partyOrganizationKind ===
+                          'SCHOOL_PARTY_COMMITTEE'
+                            ? 'Tên Đảng bộ/Đảng ủy trường'
+                            : 'Tên Chi bộ trường'}
+                        </FieldLabel>
+                        <TextInput
+                          value={
+                            orgFormValues.partyOrganizationName ||
+                            orgFormValues.partyCell ||
+                            ''
+                          }
+                          onChange={value =>
+                            setOrgFormValues({
+                              ...orgFormValues,
+                              partyOrganizationName: value,
+                              partyCell: value,
+                            })
+                          }
+                          placeholder={
+                            orgFormValues.partyOrganizationKind ===
+                            'SCHOOL_PARTY_COMMITTEE'
+                              ? 'VD: ĐẢNG ỦY TRƯỜNG TIỂU HỌC VÀ THCS ...'
+                              : 'VD: CHI BỘ TRƯỜNG THCS ...'
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {orgFormValues.partyOrganizationKind ===
+                    'SCHOOL_PARTY_COMMITTEE' && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-2">
+                        <FieldLabel required>
+                          Các chi bộ trực thuộc
+                        </FieldLabel>
+                        <span className="text-xs font-black text-indigo-700 bg-white border border-indigo-200 rounded-full px-3 py-1">
+                          Số chi bộ:{' '}
+                          {
+                            parseSubPartyCellsText(
+                              orgFormValues.subPartyCells || ''
+                            ).length
+                          }
+                        </span>
+                      </div>
+
+                      <textarea
+                        value={orgFormValues.subPartyCells || ''}
+                        onChange={event =>
+                          setOrgFormValues({
+                            ...orgFormValues,
+                            subPartyCells: event.target.value,
+                          })
+                        }
+                        rows={4}
+                        placeholder={'Mỗi dòng nhập 01 chi bộ\nVD:\nChi bộ Khối Tiểu học 1\nChi bộ Khối Tiểu học 2\nChi bộ THCS'}
+                        className="w-full resize-y rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+                      />
+
+                      <p className="mt-2 text-xs text-slate-500">
+                        Số lượng chi bộ được hệ thống tự đếm từ danh sách,
+                        không nhập thủ công.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-4 border-t border-slate-100">

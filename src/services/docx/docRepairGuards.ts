@@ -1,5 +1,5 @@
 // File: src/services/docx/docRepairGuards.ts
-import { W_NS, getOrCreate, setAttr } from '../docUtils';
+import { W_NS, getOrCreate, setAttr } from './docxXmlUtils';
 
 const getLocalName = (node: Node): string => {
   const name = (node as Element).localName || node.nodeName || '';

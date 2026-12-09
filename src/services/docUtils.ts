@@ -6,7 +6,7 @@ export const TWIPS_PER_PT = 20;
 
 export const DOC_TYPE_KEYWORDS = [
   "NGHỊ QUYẾT", "QUYẾT ĐỊNH", "CHỈ THỊ", "KẾT LUẬN", "QUY CHẾ", "QUY ĐỊNH",
-  "HƯỚNG DẪN", "BÁO CÁO", "KẾ HOẠCH", "CHƯƠNG TRÌNH", "THÔNG BÁO", "THÔNG TRI",
+  "HƯỚNG DẪN", "BÁO CÁO", "KẾ HOẠCH", "QUY HOẠCH", "CHƯƠNG TRÌNH", "THÔNG BÁO", "THÔNG TRI",
   "CÔNG VĂN", "TỜ TRÌNH", "BIÊN BẢN", "PHƯƠNG ÁN", "ĐỀ ÁN", "DỰ ÁN",
   "HỢP ĐỒNG", "BẢN THỎA THUẬN", "GIẤY ỦY QUYỀN", "GIẤY MỜI", "GIẤY GIỚI THIỆU", "GIẤY NGHỈ PHÉP"
 ];
@@ -15,16 +15,16 @@ export const ACRONYMS_LIST = [
   "UBND", "THCS", "THPT", "BGDĐT", "SGDĐT", "PGDĐT", "ĐTN", "CĐ", "ĐCS", "VN",
   "GDĐT", "CNTT", "KHTN", "KHXH", "GDCD", "TDTT", "BCH", "CSCS", "CMHS", "ĐĐ",
   "BĐD", "STT", "GV", "HS", "SKKN",
-  "NQ", "QĐ", "CT", "KL", "QC", "QYĐ", "HD", "BC", "KH", "CTR", "TB", "TTR", "CV", "BB",
+  "NQ", "QĐ", "CT", "KL", "QC", "QYĐ", "HD", "BC", "KH", "QH", "CTR", "TB", "TTR", "CV", "BB",
   "PA", "ĐA", "DA", "HĐ", "BTT", "GUQ", "GM", "GGT", "GNP"
 ];
 
 export const DEFAULT_OPTIONS: any = {
   headerType: HeaderType.NONE,
-  removeNumbering: false,
+  removeNumbering: true,
   margins: { top: 2, bottom: 2, left: 3, right: 1.5 },
   font: { family: "Times New Roman", sizeNormal: 14, sizeTable: 13 },
-  paragraph: { lineSpacing: 1.15, after: 6, indent: 1.27 },
+  paragraph: { lineSpacing: 1.0, after: 6, indent: 1.27 },
   table: { rowHeight: 0.8 },
   isCongVan: false,
   congVanSummary: "",
@@ -136,6 +136,348 @@ export const normalizeSummary = (text: string): string => {
     return summary.trim();
 };
 
+export interface RegisteredOrganizationInfoForSummary {
+    orgName?: string | null;
+    governingBody?: string | null;
+    location?: string | null;
+};
+
+const escapeRegExpForProtectedPhrase = (
+    value: string
+): string => {
+    return value.replace(
+        /[.*+?^${}()|[\]\\]/g,
+        '\\$&'
+    );
+};
+
+const toVietnameseProperNameCase = (
+    value: string
+): string => {
+    const clean = String(value || '')
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (!clean) return '';
+
+    return clean
+        .split(' ')
+        .map(word => {
+            const leading =
+                word.match(
+                    /^[^\p{L}\p{N}]+/u
+                )?.[0] || '';
+
+            const trailing =
+                word.match(
+                    /[^\p{L}\p{N}]+$/u
+                )?.[0] || '';
+
+            const core = word.slice(
+                leading.length,
+                word.length - trailing.length
+            );
+
+            if (!core) {
+                return word;
+            }
+
+            const upperCore =
+                core.toLocaleUpperCase(
+                    'vi-VN'
+                );
+
+            if (
+                ACRONYMS_LIST.includes(
+                    upperCore
+                ) ||
+                /^[IVXLCDM]+$/i.test(core) ||
+                /\d/.test(core)
+            ) {
+                return (
+                    leading +
+                    upperCore +
+                    trailing
+                );
+            }
+
+            const lowerCore =
+                core.toLocaleLowerCase(
+                    'vi-VN'
+                );
+
+            return (
+                leading +
+                lowerCore
+                    .charAt(0)
+                    .toLocaleUpperCase(
+                        'vi-VN'
+                    ) +
+                lowerCore.slice(1) +
+                trailing
+            );
+        })
+        .join(' ');
+};
+
+const stripSchoolTypePrefixForProtectedName = (
+    value: string
+): string => {
+    let clean = String(value || '')
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (!clean) return '';
+
+    const schoolTypePrefixes: RegExp[] = [
+        /^TRƯỜNG\s+THCS\s+(?:VÀ|&)\s+THPT\s+/iu,
+        /^TRƯỜNG\s+TIỂU\s+HỌC\s+(?:VÀ|&)\s+THCS\s+/iu,
+        /^TRƯỜNG\s+PHỔ\s+THÔNG\s+DÂN\s+TỘC\s+NỘI\s+TRÚ(?:\s+THCS)?\s+/iu,
+        /^TRƯỜNG\s+PHỔ\s+THÔNG\s+DÂN\s+TỘC\s+BÁN\s+TRÚ(?:\s+THCS)?\s+/iu,
+        /^TRƯỜNG\s+PTDTNT(?:\s+THCS)?\s+/iu,
+        /^TRƯỜNG\s+PTDTBT(?:\s+THCS)?\s+/iu,
+        /^TRƯỜNG\s+THPT\s+/iu,
+        /^TRƯỜNG\s+THCS\s+/iu,
+        /^TRƯỜNG\s+TIỂU\s+HỌC\s+/iu,
+        /^TRƯỜNG\s+MẦM\s+NON\s+/iu,
+        /^TRƯỜNG\s+MẪU\s+GIÁO\s+/iu,
+        /^TRƯỜNG\s+TH\s+/iu,
+        /^TRƯỜNG\s+/iu
+    ];
+
+    for (
+        const prefix
+        of schoolTypePrefixes
+    ) {
+        if (prefix.test(clean)) {
+            clean = clean.replace(
+                prefix,
+                ''
+            );
+
+            break;
+        }
+    }
+
+    return clean.trim();
+};
+
+const stripAdministrativePrefixForProtectedName = (
+    value: string
+): string => {
+    let clean = String(value || '')
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (!clean) return '';
+
+    let previous = '';
+
+    while (
+        clean &&
+        clean !== previous
+    ) {
+        previous = clean;
+
+        clean = clean.replace(
+            /^(?:UBND|ỦY\s+BAN\s+NHÂN\s+DÂN|HĐND|HỘI\s+ĐỒNG\s+NHÂN\s+DÂN|ĐẢNG\s+ỦY|SỞ\s+GDĐT|SỞ\s+GIÁO\s+DỤC\s+VÀ\s+ĐÀO\s+TẠO|PHÒNG\s+GDĐT|PHÒNG\s+GIÁO\s+DỤC\s+VÀ\s+ĐÀO\s+TẠO)\s+/iu,
+            ''
+        );
+
+        clean = clean.replace(
+            /^(?:XÃ|PHƯỜNG|THỊ\s+TRẤN|HUYỆN|THỊ\s+XÃ|THÀNH\s+PHỐ|TỈNH)\s+/iu,
+            ''
+        );
+
+        clean = clean.trim();
+    }
+
+    return clean;
+};
+
+export const buildRegisteredProperNamePhrases = (
+    orgInfo?:
+        RegisteredOrganizationInfoForSummary
+        | null
+): string[] => {
+    if (!orgInfo) return [];
+
+    const candidates: string[] = [];
+
+    const schoolProperName =
+        stripSchoolTypePrefixForProtectedName(
+            String(
+                orgInfo.orgName || ''
+            )
+        );
+
+    if (schoolProperName) {
+        candidates.push(
+            schoolProperName
+        );
+    }
+
+    const addAdministrativeNameParts = (
+        value: unknown
+    ): void => {
+        String(value || '')
+            .split(/[;,]/)
+            .map(part =>
+                stripAdministrativePrefixForProtectedName(
+                    part
+                )
+            )
+            .filter(Boolean)
+            .forEach(part =>
+                candidates.push(part)
+            );
+    };
+
+    addAdministrativeNameParts(
+        orgInfo.location
+    );
+
+    addAdministrativeNameParts(
+        orgInfo.governingBody
+    );
+
+    const uniquePhrases =
+        new Map<string, string>();
+
+    for (const candidate of candidates) {
+        const canonical =
+            toVietnameseProperNameCase(
+                candidate
+            );
+
+        const letterCount =
+            canonical.replace(
+                /[^\p{L}]/gu,
+                ''
+            ).length;
+
+        if (letterCount < 2) {
+            continue;
+        }
+
+        const key =
+            canonical
+                .toLocaleLowerCase(
+                    'vi-VN'
+                );
+
+        if (!uniquePhrases.has(key)) {
+            uniquePhrases.set(
+                key,
+                canonical
+            );
+        }
+    }
+
+    return Array.from(
+        uniquePhrases.values()
+    ).sort(
+        (a, b) =>
+            b.length - a.length
+    );
+};
+
+export const normalizeSummaryWithRegisteredProperNames = (
+    text: string,
+    orgInfo?:
+        RegisteredOrganizationInfoForSummary
+        | null
+): string => {
+    const phrases =
+        buildRegisteredProperNamePhrases(
+            orgInfo
+        );
+
+    if (phrases.length === 0) {
+        return normalizeSummary(text);
+    }
+
+    let protectedText =
+        String(text || '');
+
+    const protectedValues:
+        Array<{
+            token: string;
+            value: string;
+        }> = [];
+
+    phrases.forEach(
+        (phrase, index) => {
+            const token =
+                `DPROTECTEDNAME${index}TOKEN`;
+
+            const phrasePattern =
+                phrase
+                    .split(/\s+/)
+                    .map(
+                        escapeRegExpForProtectedPhrase
+                    )
+                    .join('\\s+');
+
+            const regex = new RegExp(
+                `(^|[^\\p{L}\\p{N}])(${phrasePattern})(?=$|[^\\p{L}\\p{N}])`,
+                'giu'
+            );
+
+            let found = false;
+
+            protectedText =
+                protectedText.replace(
+                    regex,
+                    (
+                        _match: string,
+                        prefix: string
+                    ) => {
+                        found = true;
+
+                        return (
+                            prefix +
+                            token
+                        );
+                    }
+                );
+
+            if (found) {
+                protectedValues.push({
+                    token,
+                    value: phrase
+                });
+            }
+        }
+    );
+
+    let normalized =
+        normalizeSummary(
+            protectedText
+        );
+
+    for (
+        const protectedValue
+        of protectedValues
+    ) {
+        normalized =
+            normalized.replace(
+                new RegExp(
+                    escapeRegExpForProtectedPhrase(
+                        protectedValue.token
+                    ),
+                    'gi'
+                ),
+                protectedValue.value
+            );
+    }
+
+    return normalized.trim();
+};
+
 /**
  * 🔥 FIX: Bảo toàn ellipsis (...) và không thêm space giữa ... và %, ), ", '
  * Sửa lỗi: "đạt ...%" bị biến thành "đạt... %"
@@ -164,6 +506,10 @@ export const cleanPunctuation = (text: string): string => {
     // Bước 6: Sửa khoảng cách giữa "..." và các ký tự đặc biệt
     t = t.replace(/\.{3}\s+%/g, '...%');
     t = t.replace(/\.{3}\s+\)/g, '...)');
+
+    // Bước 7: Bảo toàn ký hiệu kết thúc văn bản "./."
+    // Đồng thời sửa các biến thể bị chèn khoảng trắng như ". /."
+    t = t.replace(/\.\s*\/\s*\./g, './.');
 
     return t;
 };

@@ -53,7 +53,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFileSelect, disabled }) =>
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={`
-          relative rounded-2xl p-10 transition-all duration-300 ease-out text-center cursor-pointer overflow-hidden
+          relative rounded-2xl px-6 py-6 transition-all duration-300 ease-out text-center cursor-pointer overflow-hidden-hidden
           border-2 border-dashed
           ${isDragging 
             ? 'border-blue-500 bg-blue-50/50 scale-[1.01] shadow-lg shadow-blue-100' 
@@ -76,20 +76,20 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFileSelect, disabled }) =>
            <Upload className="w-48 h-48" />
         </div>
         
-        <div className="relative z-10 flex flex-col items-center justify-center space-y-4">
-          <div className={`p-4 rounded-2xl transition-all duration-300 transform group-hover:scale-110 group-hover:rotate-3 shadow-sm ${
-              error 
+        <div className="relative z-10 flex flex-col items-center justify-center space-y-3">
+        <div className={`p-3 rounded-2xl transition-all duration-300 transform group-hover:scale-110 group-hover:rotate-3 shadow-sm ${
+                error 
               ? 'bg-red-100 text-red-600' 
               : 'bg-white text-blue-600 shadow-md shadow-blue-100'
             }`}>
             {error ? (
-              <AlertCircle className="w-8 h-8" />
+              <AlertCircle className="h-7 w-7" />
             ) : (
-              <FilePlus className="w-8 h-8" />
+              <FilePlus className="h-7 w-7" />
             )}
           </div>
           
-          <div className="space-y-2">
+          <div className="space-y-1">
             <h3 className={`text-lg font-bold transition-colors ${error ? 'text-red-700' : 'text-slate-700 group-hover:text-blue-700'}`}>
               {error ? "Định dạng không hợp lệ" : "Kéo thả hoặc chọn tài liệu"}
             </h3>
@@ -99,7 +99,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFileSelect, disabled }) =>
           </div>
           
           {!error && !disabled && (
-             <div className="pt-2">
+             <div className="pt-1">
                 <span className="inline-block px-4 py-1.5 rounded-full bg-blue-100/50 text-blue-700 text-xs font-bold uppercase tracking-wider border border-blue-200 group-hover:bg-blue-600 group-hover:text-white transition-all">
                   Browse Files
                 </span>

@@ -272,11 +272,9 @@ export const extractReceivers = (doc: Document, finalOptions: any) => {
             )
             : [];
 
-    if (finalOptions.keepOriginalReceivers && extractedReceivers.length > 0) {
-        finalOptions.extractedReceivers = extractedReceivers;
-    } else {
-        finalOptions.extractedReceivers = null;
-    }
+    // R6 recipient source-of-truth: never reuse recipients extracted from the uploaded file.
+    // The final receiver block must come only from the current user's declarations.
+    finalOptions.extractedReceivers = null;
 
     if (
         finalOptions.orgInfo &&

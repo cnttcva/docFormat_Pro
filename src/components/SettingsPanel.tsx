@@ -1,6 +1,21 @@
 // File: src/components/SettingsPanel.tsx
 import React from 'react';
-import { HeaderType, OrgInfo, Staff } from '../types';
+import {
+  HeaderType,
+  OrgInfo,
+  Staff,
+  PartyOrganizationKind,
+} from '../types';
+import {
+  getPartyDefaultSuffix,
+  resolveLicensedPartyIssuer,
+  selectLicensedPartyIssuer,
+} from '../services/partyOrganizationService';
+import {
+  getPartyDocumentDefinitionByKey,
+  getPartyDocumentDefinitionsForKind,
+} from '../services/compliance/legalCompliancePolicy';
+import { validateRecipientRequirements } from '../services/recipientPolicyService';
 import {
   LayoutTemplate,
   CheckSquare,
@@ -27,23 +42,43 @@ const hanhChinhSymbols = [
   { name: "Công văn", value: "CV" }
 ];
 
-const dangSymbols = [
-  { name: "Nghị quyết", value: "NQ" }, { name: "Quyết định", value: "QĐ" },
-  { name: "Chỉ thị", value: "CT" }, { name: "Kết luận", value: "KL" },
-  { name: "Quy chế", value: "QC" }, { name: "Quy định", value: "QyĐ" },
-  { name: "Hướng dẫn", value: "HD" }, { name: "Báo cáo", value: "BC" },
-  { name: "Kế hoạch", value: "KH" }, { name: "Chương trình", value: "CTr" },
-  { name: "Thông báo", value: "TB" }, { name: "Thông tri", value: "TT" },
-  { name: "Công văn", value: "CV" }, { name: "Tờ trình", value: "TTr" },
-  { name: "Biên bản", value: "BB" }
-];
+const departmentSymbols = hanhChinhSymbols.filter(
+  item => item.value !== 'CV'
+);
+
+export const parseRecipientLines = (value: string): string[] =>
+  value
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+
+export const recipientLinesToText = (value: unknown): string =>
+  Array.isArray(value)
+    ? value.map(item => String(item || '').trim()).filter(Boolean).join('\n')
+    : '';
+
+export const buildRecipientInputDraft = (
+  value: string
+): {
+  rawText: string;
+  recipients: string[];
+} => ({
+  rawText: value,
+  recipients: parseRecipientLines(value),
+});
+
+const recipientTextareaValue = (
+  rawValue: unknown,
+  recipients: unknown
+): string =>
+  typeof rawValue === 'string'
+    ? rawValue
+    : recipientLinesToText(recipients);
 
 interface SettingsPanelProps {
   options: any;
   setOptions: (val: any) => void;
   orgInfo?: OrgInfo;
-  keepOriginalReceivers: boolean;
-  setKeepOriginalReceivers: (val: boolean) => void;
   activeField: string | null;
   isSearching: boolean;
   showDropdown: boolean;
@@ -58,8 +93,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   options,
   setOptions,
   orgInfo,
-  keepOriginalReceivers,
-  setKeepOriginalReceivers,
   activeField,
   isSearching,
   showDropdown,
@@ -69,17 +102,95 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   handleNameInput,
   handleSelectStaff
 }) => {
+  const [showFormatStandards, setShowFormatStandards] = React.useState(false);
   const isDecisionEligible =
     options.headerType === HeaderType.SCHOOL || options.headerType === HeaderType.PARTY;
+
+  const isCongVanEligible =
+    options.headerType !== HeaderType.DEPARTMENT;
+
+  const recipientValidation =
+    validateRecipientRequirements(options);
+
+  const usesDirectRecipientBlock =
+    recipientValidation.requiresDirectRecipients;
+
+  const minutesRecipientMode =
+    recipientValidation.minutesMode;
+
+  const isMinutesArchiveOnly =
+    options.isMinutes === true &&
+    minutesRecipientMode === 'ARCHIVE_ONLY';
+
+  const partyIssuer = resolveLicensedPartyIssuer(orgInfo, options);
+  const effectivePartyOrganizationKind = partyIssuer.kind || 'PARTY_CELL';
+  const visiblePartyDocumentTypes = partyIssuer.kind
+    ? getPartyDocumentDefinitionsForKind(effectivePartyOrganizationKind)
+    : [];
+
+  const handlePartyOrganizationKindChange = (
+    nextKind: PartyOrganizationKind
+  ) => {
+    const currentDefinition =
+      getPartyDocumentDefinitionByKey(
+        options.docTypeKey
+      );
+
+    const keepCurrentType =
+      Boolean(
+        currentDefinition &&
+        currentDefinition.allowedFor.includes(nextKind)
+      );
+
+    setOptions({
+      ...options,
+      ...selectLicensedPartyIssuer(orgInfo, nextKind),
+      partySuperiorName: '',
+      signerName: '',
+      presiderName: '',
+      secretaryName: '',
+      signerTitle: '',
+      docSuffix:
+        getPartyDefaultSuffix(
+          nextKind
+        ),
+      docTypeKey:
+        keepCurrentType
+          ? options.docTypeKey
+          : '',
+      docSymbol:
+        keepCurrentType
+          ? currentDefinition?.symbol || ''
+          : '',
+      isMinutes:
+        keepCurrentType &&
+        currentDefinition?.specialMode === 'MINUTES',
+      isCongVan:
+        keepCurrentType &&
+        currentDefinition?.specialMode === 'CONG_VAN',
+      isDecision:
+        keepCurrentType &&
+        currentDefinition?.specialMode === 'DECISION',
+    });
+  };
 
   const handleHeaderTypeChange = (nextHeaderType: HeaderType) => {
     setOptions({
       ...options,
       headerType: nextHeaderType,
-      isDecision:
-        nextHeaderType === HeaderType.SCHOOL || nextHeaderType === HeaderType.PARTY
-          ? options.isDecision
-          : false,
+      docTypeKey: '',
+      docSymbol: '',
+      isMinutes: false,
+      isCongVan: false,
+      isDecision: false,
+      docSuffix:
+        nextHeaderType === HeaderType.PARTY
+          ? partyIssuer.suffix
+          : options.headerType === HeaderType.PARTY ? '' : options.docSuffix,
+      ...(nextHeaderType !== options.headerType && (nextHeaderType === HeaderType.PARTY || options.headerType === HeaderType.PARTY)
+        ? { partyIssuerProfileKey: '', partySubCell: '', partySuperiorName: '', partyOrganizationKind: undefined,
+            signerName: '', signerTitle: '', presiderName: '', secretaryName: '' }
+        : {}),
     });
   };
 
@@ -92,13 +203,30 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       return;
     }
 
+    if (
+      type === 'congVan' &&
+      checked &&
+      options.headerType === HeaderType.DEPARTMENT
+    ) {
+      alert('Cấp Tổ chuyên môn không sử dụng loại văn bản Công văn.');
+      return;
+    }
+
     if (type === 'minutes') {
       setOptions({
         ...options,
         isMinutes: checked,
         isCongVan: checked ? false : options.isCongVan,
         isDecision: checked ? false : options.isDecision,
-        docSymbol: checked ? 'BB' : options.docSymbol,
+        docTypeKey:
+          checked && options.headerType === HeaderType.PARTY
+            ? 'PARTY_BIEN_BAN'
+            : '',
+        docSymbol: checked ? 'BB' : '',
+        minutesRecipientMode:
+          checked
+            ? (options.minutesRecipientMode || 'ARCHIVE_ONLY')
+            : options.minutesRecipientMode,
       });
       return;
     }
@@ -109,7 +237,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         isCongVan: checked,
         isMinutes: checked ? false : options.isMinutes,
         isDecision: checked ? false : options.isDecision,
-        docSymbol: checked ? 'CV' : options.docSymbol,
+        docTypeKey:
+          checked && options.headerType === HeaderType.PARTY
+            ? 'PARTY_CONG_VAN'
+            : '',
+        docSymbol: checked ? 'CV' : '',
       });
       return;
     }
@@ -119,7 +251,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       isDecision: checked,
       isMinutes: checked ? false : options.isMinutes,
       isCongVan: checked ? false : options.isCongVan,
-      docSymbol: checked ? 'QĐ' : options.docSymbol,
+      docTypeKey:
+        checked && options.headerType === HeaderType.PARTY
+          ? 'PARTY_QUYET_DINH'
+          : '',
+      docSymbol: checked ? 'QĐ' : '',
       signerTitle:
         checked && options.headerType === HeaderType.PARTY
           ? (options.signerTitle || 'BÍ THƯ')
@@ -209,9 +345,68 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           >
             <option value={HeaderType.NONE} disabled>-- Chọn loại văn bản --</option>
             <option value={HeaderType.SCHOOL}>🏫 Mẫu Văn bản Hành chính (Nhà trường / Cơ quan)</option>
-            <option value={HeaderType.PARTY}>⭐ Mẫu Văn bản Công tác Đảng (Chi bộ)</option>
+            <option value={HeaderType.PARTY}>⭐ Mẫu Văn bản Công tác Đảng (Chi bộ / Đảng ủy)</option>
             <option value={HeaderType.DEPARTMENT}>📚 Mẫu Văn bản Nội bộ (Tổ chuyên môn)</option>
           </select>
+
+          {options.headerType === HeaderType.PARTY && (
+            <div className="mt-4 animate-fadeIn bg-amber-50/60 p-4 rounded-2xl border border-amber-100">
+              <label className="block text-[11px] font-bold text-amber-800 uppercase tracking-wider mb-2">
+                Tổ chức Đảng ban hành văn bản
+              </label>
+              <select
+                data-testid="party-issuer-kind"
+                value={partyIssuer.kind}
+                disabled={partyIssuer.choices.kind !== 'SCHOOL_PARTY_COMMITTEE'}
+                onChange={(e) =>
+                  handlePartyOrganizationKindChange(
+                    e.target.value as PartyOrganizationKind
+                  )
+                }
+                className="w-full px-4 py-3 bg-white border border-amber-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-800 shadow-sm"
+              >
+                {!partyIssuer.choices.kind && <option value="">Chưa khai báo tổ chức Đảng</option>}
+                {partyIssuer.choices.kind && <option value="PARTY_CELL">{partyIssuer.choices.kind === 'SCHOOL_PARTY_COMMITTEE' ? 'Chi bộ trực thuộc' : 'Chi bộ trường'}</option>}
+                {partyIssuer.choices.kind === 'SCHOOL_PARTY_COMMITTEE' && <option value="SCHOOL_PARTY_COMMITTEE">Đảng ủy trường</option>}
+              </select>
+              {partyIssuer.childMode && (
+                <div className="mt-3">
+                  <label htmlFor="party-issuer-cell" className="block text-[11px] font-bold text-amber-800 uppercase mb-2">Chọn chi bộ trực thuộc <span className="text-rose-600">*</span></label>
+                  <select id="party-issuer-cell" data-testid="party-issuer-cell" value={partyIssuer.cell}
+                    onChange={e => setOptions({ ...options, ...selectLicensedPartyIssuer(orgInfo, 'PARTY_CELL', e.target.value), docSuffix: 'CB', signerName: '', signerTitle: '', presiderName: '', secretaryName: '' })}
+                    className="w-full px-4 py-3 bg-white border border-amber-200 rounded-xl text-sm font-bold text-slate-800">
+                    <option value="">-- Chọn chi bộ ban hành văn bản --</option>
+                    {partyIssuer.choices.cells.map(cell => <option key={cell} value={cell}>{cell}</option>)}
+                  </select>
+                  <p className="text-xs text-amber-700 mt-2">Danh sách lấy từ hồ sơ bản quyền của đơn vị.</p>
+                </div>
+              )}
+              <p className="text-[11px] text-amber-700 mt-2 font-medium leading-4">
+                Hệ thống tự áp dụng thẩm quyền ban hành, ký hiệu CB/ĐU và thể thức theo Quy định 399-QĐ/TW, Hướng dẫn 05-HD/VPTW.
+              </p>
+            </div>
+          )}
+
+          {options.headerType === HeaderType.PARTY && (
+            <div className="mt-3 animate-fadeIn bg-violet-50/70 p-4 rounded-2xl border border-violet-200">
+              <label className="block text-[11px] font-black text-violet-800 uppercase tracking-wider mb-2">
+                Đảng bộ cấp trên trực tiếp <span className="text-rose-600">*</span>
+              </label>
+
+              <input
+                type="text"
+                data-testid="party-issuer-superior"
+                value={partyIssuer.superior}
+                readOnly
+                className="w-full px-4 py-3 bg-slate-100 border border-violet-200 rounded-xl text-sm font-bold text-violet-950"
+              />
+              <label className="block mt-3 text-[11px] font-black text-violet-800 uppercase mb-2">Tên tổ chức ban hành văn bản</label>
+              <input type="text" data-testid="party-issuer-name" value={partyIssuer.issuer} readOnly
+                className="w-full px-4 py-3 bg-slate-100 border border-violet-200 rounded-xl text-sm font-bold text-violet-950" />
+              <p className="text-xs text-violet-700 mt-2">Tự động xác định theo hồ sơ bản quyền; không nhập lại thủ công.</p>
+              {!partyIssuer.valid && <p role="alert" data-testid="party-issuer-error" className="mt-2 text-sm font-bold text-rose-700">{partyIssuer.message}</p>}
+            </div>
+          )}
 
           {(options.headerType === HeaderType.SCHOOL ||
           options.headerType === HeaderType.PARTY ||
@@ -219,28 +414,65 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <div className="mt-4 animate-fadeIn bg-slate-50/50 p-4 rounded-2xl border border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div>
                 <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-                  Ký hiệu văn bản
+                  Loại văn bản / Ký hiệu
                 </label>
 
                 <select
-                  value={options.docSymbol || ""}
+                  value={
+                    options.headerType === HeaderType.PARTY
+                      ? options.docTypeKey || ''
+                      : options.docSymbol || ''
+                  }
                   onChange={(e) => {
-                  const docSymbol = e.target.value;
+                    if (options.headerType === HeaderType.PARTY) {
+                      const definition =
+                        getPartyDocumentDefinitionByKey(
+                          e.target.value
+                        );
 
-                  setOptions({
-                  ...options,
-                  docSymbol,
-                  isMinutes: docSymbol === 'BB',
-                  isCongVan: docSymbol === 'CV',
-                  isDecision: docSymbol === 'QĐ' || docSymbol === 'QD',
-  });
-}}
+                      if (!definition) return;
+
+                      setOptions({
+                        ...options,
+                        docTypeKey: definition.key,
+                        docSymbol: definition.symbol,
+                        isMinutes:
+                          definition.specialMode === 'MINUTES',
+                        isCongVan:
+                          definition.specialMode === 'CONG_VAN',
+                        isDecision:
+                          definition.specialMode === 'DECISION',
+                      });
+                      return;
+                    }
+
+                    const docSymbol = e.target.value;
+                    setOptions({
+                      ...options,
+                      docTypeKey: '',
+                      docSymbol,
+                      isMinutes: docSymbol === 'BB',
+                      isCongVan: docSymbol === 'CV',
+                      isDecision:
+                        docSymbol === 'QĐ' || docSymbol === 'QD',
+                    });
+                  }}
                   className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-700 transition-all"
                 >
                   <option value="" disabled>-- Chọn loại văn bản cần định dạng --</option>
-                  {(options.headerType === HeaderType.PARTY ? dangSymbols : hanhChinhSymbols).map(sym => (
-                    <option key={sym.value} value={sym.value}>{sym.name}</option>
-                  ))}
+                  {options.headerType === HeaderType.PARTY
+                    ? visiblePartyDocumentTypes.map(definition => (
+                        <option key={definition.key} value={definition.key}>
+                          {definition.name} ({definition.symbol})
+                        </option>
+                      ))
+                    : (
+                        options.headerType === HeaderType.DEPARTMENT
+                          ? departmentSymbols
+                          : hanhChinhSymbols
+                      ).map(sym => (
+                        <option key={sym.value} value={sym.value}>{sym.name}</option>
+                      ))}
                 </select>
               </div>
 
@@ -251,10 +483,22 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
                 <input
                   type="text"
-                  placeholder={options.headerType === HeaderType.SCHOOL ? "VD: THCSCVA" : "VD: CB"}
-                  value={options.docSuffix || ""}
+                  placeholder={
+                    options.headerType === HeaderType.SCHOOL
+                      ? "VD: THCSCVA"
+                      : options.headerType === HeaderType.PARTY
+                        ? (effectivePartyOrganizationKind === 'SCHOOL_PARTY_COMMITTEE' ? "ĐU" : "CB")
+                        : "VD: TCM"
+                  }
+                  data-testid="document-issuer-suffix"
+                  value={options.headerType === HeaderType.PARTY ? partyIssuer.suffix : options.docSuffix || ""}
+                  readOnly={options.headerType === HeaderType.PARTY}
                   onChange={(e) => setOptions({ ...options, docSuffix: e.target.value.toUpperCase() })}
-                  className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-700 transition-all uppercase placeholder:normal-case"
+                  className={`w-full px-4 py-3 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500 text-slate-700 transition-all uppercase placeholder:normal-case ${
+                    options.headerType === HeaderType.PARTY
+                      ? 'bg-slate-100 cursor-not-allowed'
+                      : 'bg-white'
+                  }`}
                 />
               </div>
             </div>
@@ -313,9 +557,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
               <SpecialTypeBox
                 checked={!!options.isCongVan}
+                disabled={!isCongVanEligible}
                 icon={<FileText className="w-4 h-4" />}
                 title="CÔNG VĂN"
-                description="Hiện ô Trích yếu công văn và cấu hình chuẩn dòng V/v."
+                description={
+                  isCongVanEligible
+                    ? "Hiện ô Trích yếu công văn và cấu hình chuẩn dòng V/v."
+                    : "Cấp Tổ chuyên môn không sử dụng loại văn bản Công văn."
+                }
                 onChange={(checked) => handleSpecialTypeChange('congVan', checked)}
               />
 
@@ -324,7 +573,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 disabled={!isDecisionEligible}
                 icon={<PenLine className="w-4 h-4" />}
                 title="QUYẾT ĐỊNH"
-                description="Hành chính nếu chọn Nhà trường; Quyết định Đảng nếu chọn Chi bộ."
+                description="Hành chính nếu chọn Nhà trường; Quyết định Đảng nếu chọn Chi bộ hoặc Đảng ủy."
                 onChange={(checked) => handleSpecialTypeChange('decision', checked)}
               />
             </div>
@@ -334,13 +583,23 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 Lưu ý: Quyết định chỉ áp dụng cho Mẫu Văn bản Hành chính hoặc Mẫu Văn bản Công tác Đảng.
               </p>
             )}
+
+            {!isCongVanEligible && (
+              <p className="mt-2 text-[11px] text-amber-600 font-bold">
+                Lưu ý: Tổ chuyên môn không phát hành Công văn; hãy chọn Báo cáo, Kế hoạch, Biên bản hoặc loại văn bản nội bộ phù hợp.
+              </p>
+            )}
           </div>
 
           {options.isDecision && (
             <div className="mt-2 animate-fadeIn bg-amber-50/70 p-4 rounded-2xl border border-amber-100">
               <p className="text-xs font-black text-amber-800 uppercase tracking-widest">
                 {options.headerType === HeaderType.PARTY
-                  ? 'Đang bật: Quyết định của Cấp ủy Chi bộ Đảng'
+                  ? (
+                    effectivePartyOrganizationKind === 'SCHOOL_PARTY_COMMITTEE'
+                      ? 'Đang bật: Quyết định của Đảng ủy trường'
+                      : 'Đang bật: Quyết định của Cấp ủy Chi bộ'
+                  )
                   : 'Đang bật: Quyết định hành chính nhà trường'}
               </p>
               <p className="text-[12px] text-amber-700 font-medium mt-1 leading-5">
@@ -596,6 +855,171 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       </div>
 
       <div className="mb-6 pb-6 border-b border-slate-100">
+        <div className="flex items-center gap-2 mb-2">
+          <FileText className="w-4 h-4 text-emerald-600" />
+          <span className="text-sm font-bold text-slate-800">Nơi nhận văn bản</span>
+        </div>
+
+        <p className="mb-4 text-[11px] font-medium leading-5 text-slate-500">
+          Nơi nhận của văn bản không được lấy lại từ tệp gốc và không được hệ thống tự đoán. Người dùng phải khai báo cho từng văn bản.
+        </p>
+
+        {options.isMinutes && (
+          <div className="mb-4 rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
+            <div className="mb-3 text-[11px] font-bold uppercase tracking-wider text-violet-700">
+              Chế độ lưu / phát hành Biên bản
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setOptions({
+                    ...options,
+                    minutesRecipientMode: 'ARCHIVE_ONLY',
+                    additionalReceivers: [],
+                    additionalReceiversText: '',
+                  })
+                }
+                className={`rounded-xl border px-4 py-3 text-left text-sm font-bold transition-all ${
+                  minutesRecipientMode === 'ARCHIVE_ONLY'
+                    ? 'border-violet-500 bg-violet-600 text-white shadow-md'
+                    : 'border-violet-200 bg-white text-slate-700 hover:border-violet-400'
+                }`}
+              >
+                Chỉ lưu hồ sơ
+                <span className="mt-1 block text-[11px] font-medium opacity-80">
+                  Chỉ bắt buộc khai báo Dòng lưu.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setOptions({
+                    ...options,
+                    minutesRecipientMode: 'ISSUED',
+                  })
+                }
+                className={`rounded-xl border px-4 py-3 text-left text-sm font-bold transition-all ${
+                  minutesRecipientMode === 'ISSUED'
+                    ? 'border-violet-500 bg-violet-600 text-white shadow-md'
+                    : 'border-violet-200 bg-white text-slate-700 hover:border-violet-400'
+                }`}
+              >
+                Phát hành / gửi đi
+                <span className="mt-1 block text-[11px] font-medium opacity-80">
+                  Bắt buộc ít nhất 01 nơi nhận và Dòng lưu.
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {!isMinutesArchiveOnly && usesDirectRecipientBlock && (
+            <div className="lg:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                {options.headerType === HeaderType.PARTY &&
+                options.docTypeKey === 'PARTY_TO_TRINH'
+                  ? 'Đối tượng trực tiếp (Kính trình) *'
+                  : 'Đối tượng trực tiếp (Kính gửi) *'}
+              </label>
+
+              <textarea
+                rows={3}
+                placeholder={"Mỗi dòng một cơ quan, tổ chức hoặc cá nhân trực tiếp giải quyết"}
+                value={recipientTextareaValue(
+                  options.directRecipientsText,
+                  options.directRecipients
+                )}
+                onChange={(e) => {
+                  const draft =
+                    buildRecipientInputDraft(
+                      e.target.value
+                    );
+
+                  setOptions({
+                    ...options,
+                    directRecipientsText:
+                      draft.rawText,
+                    directRecipients:
+                      draft.recipients,
+                  });
+                }}
+                className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 resize-y"
+              />
+
+              <p className="text-[11px] text-slate-500 mt-1.5 font-medium">
+                Khi có Kính gửi/Kính trình, phần Nơi nhận cuối văn bản sẽ tự tạo “Như trên”; ứng dụng không tự thêm cơ quan nhận khác.
+              </p>
+            </div>
+          )}
+
+          {!isMinutesArchiveOnly && (
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+                Nơi nhận khác
+                {recipientValidation.requiresAdditionalRecipients ? ' *' : ' (không bắt buộc)'}
+              </label>
+
+              <textarea
+                rows={4}
+                placeholder={"Mỗi dòng một nơi nhận; không cần gõ dấu '-'"}
+                value={recipientTextareaValue(
+                  options.additionalReceiversText,
+                  options.additionalReceivers
+                )}
+                onChange={(e) => {
+                  const draft =
+                    buildRecipientInputDraft(
+                      e.target.value
+                    );
+
+                  setOptions({
+                    ...options,
+                    additionalReceiversText:
+                      draft.rawText,
+                    additionalReceivers:
+                      draft.recipients,
+                  });
+                }}
+                className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 resize-y"
+              />
+            </div>
+          )}
+
+          <div className={isMinutesArchiveOnly ? 'lg:col-span-2' : ''}>
+            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+              Dòng lưu *
+            </label>
+
+            <input
+              type="text"
+              placeholder="VD: Lưu: VT. / Lưu: VPĐU. / Lưu: HSTCM."
+              value={options.archiveReceiver || ''}
+              onChange={(e) =>
+                setOptions({
+                  ...options,
+                  archiveReceiver: e.target.value,
+                })
+              }
+              className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800"
+            />
+
+            <p className="text-[11px] text-slate-500 mt-2 font-medium leading-5">
+              Ứng dụng chỉ chuẩn hóa dấu câu và thể thức; không tự tạo Dòng lưu.
+            </p>
+          </div>
+        </div>
+
+        {!recipientValidation.valid && (
+          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
+            {recipientValidation.message}
+          </div>
+        )}
+      </div>
+
+      <div className="mb-6 pb-6 border-b border-slate-100">
         <div className="flex flex-wrap gap-4">
           <label className="flex flex-1 items-center gap-3 cursor-pointer group bg-slate-50/50 p-4 rounded-2xl border border-slate-100 hover:bg-white transition-all">
             <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${options.removeNumbering ? 'bg-rose-500 border-rose-500 text-white shadow-md shadow-rose-200' : 'bg-white border-slate-300 group-hover:border-rose-400'}`}>
@@ -619,30 +1043,46 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
           </label>
 
-          <label className="flex flex-1 items-center gap-3 cursor-pointer group bg-slate-50/50 p-4 rounded-2xl border border-slate-100 hover:bg-white transition-all">
-            <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${keepOriginalReceivers ? 'bg-indigo-500 border-indigo-500 text-white shadow-md shadow-indigo-200' : 'bg-white border-slate-300 group-hover:border-indigo-400'}`}>
-              {keepOriginalReceivers && <CheckSquare className="w-3.5 h-3.5" />}
-            </div>
-
-            <input
-              type="checkbox"
-              className="hidden"
-              checked={keepOriginalReceivers}
-              onChange={(e) => setKeepOriginalReceivers(e.target.checked)}
-            />
-
-            <div>
-              <span className="text-sm font-bold text-slate-800 group-hover:text-indigo-600 transition-colors">
-                Giữ nguyên Nơi nhận gốc
-              </span>
-              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                Ép in thường và tự động sửa chính tả thay vì xóa
-              </p>
-            </div>
-          </label>
         </div>
       </div>
+      <div className="mb-4">
+  <button
+    type="button"
+    onClick={() => setShowFormatStandards(!showFormatStandards)}
+    className={`w-full flex items-center justify-between gap-4 p-5 rounded-2xl border shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl ${
+      showFormatStandards
+        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 border-indigo-500 text-white shadow-indigo-200'
+        : 'bg-gradient-to-r from-amber-50 via-white to-indigo-50 border-amber-300 text-slate-900 shadow-amber-100 hover:border-indigo-300'
+    }`}
+  >
+    <span className="flex items-center gap-3">
+      <span
+        className={`flex h-9 w-9 items-center justify-center rounded-xl text-base shadow-sm ${
+          showFormatStandards
+            ? 'bg-white/20 text-white'
+            : 'bg-amber-100 text-amber-700'
+        }`}
+      >
+        ⚙
+      </span>
+      <span className="text-base font-black uppercase tracking-widest">
+        THIẾT LẬP CHUẨN TRÌNH BÀY VĂN BẢN
+      </span>
+    </span>
 
+    <span
+      className={`rounded-full px-4 py-2 text-xs font-black uppercase tracking-wide shadow-sm ${
+        showFormatStandards
+          ? 'bg-white text-indigo-700'
+          : 'bg-indigo-600 text-white'
+      }`}
+    >
+      {showFormatStandards ? 'Ẩn thiết lập' : 'Hiện thiết lập'}
+    </span>
+  </button>
+</div>
+
+      {showFormatStandards && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <div className="space-y-4">
           <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
@@ -728,7 +1168,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 type="number"
                 step="0.05"
                 value={options.paragraph.lineSpacing}
-                onChange={(e) => setOptions({ ...options, paragraph: { ...options.paragraph, lineSpacing: parseFloat(e.target.value) } })}
+                onChange={(e) => {
+                  const lineSpacing = parseFloat(e.target.value);
+                  setOptions({
+                    ...options,
+                    lineSpacing,
+                    paragraph: {
+                      ...options.paragraph,
+                      lineSpacing,
+                    },
+                  });
+                }}
                 className="w-full mt-1.5 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold focus:outline-none focus:ring-2 focus:ring-violet-500"
               />
             </div>
@@ -746,6 +1196,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

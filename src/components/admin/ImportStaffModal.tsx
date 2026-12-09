@@ -8,7 +8,7 @@ import {
   Loader2, FileWarning, ArrowRight, Users, XCircle 
 } from 'lucide-react';
 import { collection, addDoc, writeBatch, doc, getDocs, query } from 'firebase/firestore';
-import { db } from '../../services/firebaseConfig';
+import { db, auth } from '../../services/firebaseConfig';
 import { Staff } from '../../types';
 import { parseExcelFile, downloadExcelTemplate } from '../../utils/excelHelper';
 
@@ -67,22 +67,52 @@ export const ImportStaffModal: React.FC<ImportStaffModalProps> = ({
   };
 
   /**
-   * Tải danh sách School ID hợp lệ từ collection licenses
-   */
-  const loadValidSchoolIds = async (): Promise<string[]> => {
-    try {
-      const snapshot = await getDocs(query(collection(db, 'licenses')));
-      const ids: string[] = [];
-      snapshot.forEach(doc => {
-        const data = doc.data();
-        if (data.schoolId) ids.push(data.schoolId.toUpperCase());
-      });
-      return ids;
-    } catch (err) {
-      console.error('Lỗi tải licenses:', err);
-      return [];
+ * Tải danh sách School ID hợp lệ từ MySQL licenses
+ */
+const loadValidSchoolIds = async (): Promise<string[]> => {
+  try {
+    const currentUser =
+      auth.currentUser ||
+      (await new Promise<typeof auth.currentUser>((resolve) => {
+        const unsubscribe = auth.onAuthStateChanged((user) => {
+          unsubscribe();
+          resolve(user);
+        });
+
+        setTimeout(() => {
+          unsubscribe();
+          resolve(auth.currentUser);
+        }, 3000);
+      }));
+
+    if (!currentUser) {
+      throw new Error('Phiên đăng nhập Admin không còn hiệu lực. Vui lòng đăng nhập lại.');
     }
-  };
+
+    const token = await currentUser.getIdToken(true);
+
+    const response = await fetch('/VB/api/admin/mysql/licensing-dashboard', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || result?.ok !== true) {
+      throw new Error(result?.error || `API MySQL trả lỗi HTTP ${response.status}.`);
+    }
+
+    return (Array.isArray(result.licenses) ? result.licenses : [])
+      .map((license: any) =>
+        String(license.schoolId || license.school_id || '').toUpperCase().trim()
+      )
+      .filter(Boolean);
+  } catch (err) {
+    console.error('Lỗi tải licenses từ MySQL:', err);
+    return [];
+  }
+};
 
   /**
    * Kiểm tra trùng lặp toàn diện:
