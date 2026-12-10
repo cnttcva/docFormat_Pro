@@ -1,4 +1,5 @@
 import { DocxOptions, HeaderType } from '../../../types';
+import { StructureEvidence, validateDocumentStructure } from '../docxDocumentStructure';
 import { getPartySignatureAuthorityLabelForKind, resolvePartyOrganizationKind } from '../../partyOrganizationService';
 import { resolvePartyDocumentDefinition } from '../../compliance/legalCompliancePolicy';
 import { cleanSignerName, cleanSignerTitle, partySignerTitleLines, SIGNATURE_TABLE_CAPTION } from '../../signerFormatting';
@@ -331,7 +332,8 @@ const validateTableCells = (
 export const runStrictDocumentValidator = (
   doc: Document,
   options: DocxOptions,
-  logs: string[]
+  logs: string[],
+  structure?: StructureEvidence
 ): void => {
   const findings: StrictDocumentFinding[] = [];
   const body = getNodes(doc, 'body')[0];
@@ -344,6 +346,7 @@ export const runStrictDocumentValidator = (
     validateTitleSignatureAndReceiver(body, options, findings);
     validateFonts(doc, options, findings);
     validateTableCells(doc, findings);
+    if (structure) findings.push(...validateDocumentStructure(body, options, structure));
   }
 
   findings.forEach(f => {

@@ -1300,53 +1300,26 @@ const normalizeMainDecisionTitleAndSummary = (doc: Document): void => {
     left: '0'
   });
 
-  const summaryBlocks: Element[] = [];
-  const decorativeBlocks: Element[] = [];
-
+  // The shared title formatter inserts this divider at the end of the summary.
   for (let i = titleIndex + 1; i < firstLegalIndex; i++) {
     const block = blocks[i];
     if (!isParagraph(block)) continue;
 
     const text = getText(block);
     if (!text || isEmptyLine(text)) continue;
+    if (isDecorativeLine(text)) break;
 
-    if (isDecorativeLine(text)) {
-      decorativeBlocks.push(block);
-      continue;
-    }
-
-    summaryBlocks.push(block);
-  }
-
-  summaryBlocks.forEach((block, index) => {
-    hardResetParagraphAsSingleRun(doc, block, getText(block), {
+    hardResetParagraphAsSingleRun(doc, block, text, {
       bold: true,
       align: 'center',
       size: 14,
       before: '0',
-      after: index === summaryBlocks.length - 1 ? '0' : '0',
+      after: '0',
       line: '240',
       firstLine: '0',
       left: '0'
     });
-  });
-
-  decorativeBlocks.forEach(block => removeNodeIfChildOf(body, block));
-
-  const freshBlocks = getDirectBodyBlocks(body);
-  const freshFirstLegal = freshBlocks.find(block => isParagraph(block) && isDecisionLegalBasisLine(getText(block)));
-  if (!freshFirstLegal) return;
-
-  const separator = createP(doc, '-----', {
-    align: 'center',
-    size: 14,
-    before: '0',
-    after: '120',
-    firstLine: '0',
-    left: '0'
-  });
-
-  body.insertBefore(separator, freshFirstLegal);
+  }
 };
 
 const ensureLeadingDash = (text: string): string => {

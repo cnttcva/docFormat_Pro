@@ -6,7 +6,7 @@ import {
 } from './docxXmlUtils';
 import {
   restoreSchoolPreservedAttachmentFromContext,
-  applySchoolMainDecisionAuthoritySpacingIfApplicable,
+  applySchoolDecisionLegalBasisSpacing,
   applySchoolPreservedAttachmentFinalSectionFromContext,
   enforceSchoolLeadInUnderlineGapIfApplicable,
   hasSchoolPreservedAttachmentContent,
@@ -48,7 +48,8 @@ export const finalizeDocumentXmlBeforePackaging = (
   routing: LockedDocumentBranch,
   schoolPreservedAttachmentContext:
     SchoolPreservedAttachmentContext,
-  logs: string[]
+  logs: string[],
+  authority: Element[]
 ): void => {
   const isSchoolBranch =
     isSchoolDocumentBranch(
@@ -142,9 +143,10 @@ export const finalizeDocumentXmlBeforePackaging = (
    * PARTY không được chạy các hàm này.
    */
   if (isAdministrativeBranch) {
-    applySchoolMainDecisionAuthoritySpacingIfApplicable(
+    applySchoolDecisionLegalBasisSpacing(
       body,
-      options
+      options,
+      authority
     );
   }
 
@@ -169,7 +171,8 @@ export const finalizeDocumentXmlBeforePackaging = (
       enforceSchoolLeadInUnderlineGapIfApplicable(
         doc,
         body,
-        options
+        options,
+        new Set(authority)
       );
   }
 

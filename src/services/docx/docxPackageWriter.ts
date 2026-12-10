@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import type { StructureEvidence } from './docxDocumentStructure';
 import { DocxOptions } from '../../types';
 import {
   ensureEveryTableCellEndsWithParagraph,
@@ -35,7 +36,8 @@ export const finalizeDocxPackage = async (
   options: DocxOptions & {
     isDraft?: boolean;
   },
-  logs: string[] = []
+  logs: string[] = [],
+  structure?: StructureEvidence
 ): Promise<Blob> => {
   await writeCustomHeaderPart(
     zip,
@@ -53,7 +55,8 @@ export const finalizeDocxPackage = async (
   runStrictDocumentValidator(
     doc,
     options,
-    logs
+    logs,
+    structure
   );
 
   const serializer =

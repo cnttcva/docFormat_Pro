@@ -1,4 +1,9 @@
 import { DocxOptions } from '../../types';
+import { enforceSchema, getParagraphVisibleText } from './docxXmlUtils';
+import { detachSupplement, findDecisionAuthority, formatAuthority, restoreSupplement, StructureEvidence } from './docxDocumentStructure';
+import { normalizeDocumentRunFonts } from './docxFontNormalizer';
+import { forceFinalPageMargins } from './docSection';
+import { ensureTitlePageAndNormalizeSections } from './docxSectionNormalizer';
 import {
   LockedDocumentBranch,
   isPartyDocumentBranch,
@@ -41,7 +46,8 @@ export const formatLoadedDocxDocument = async (
   routing: LockedDocumentBranch,
   dictionary: any[],
   logs: string[]
-): Promise<void> => {
+): Promise<StructureEvidence> => {
+  const supplement = detachSupplement(body, options, logs);
   const applyCloudDictionary =
     createCloudDictionaryApplier(
       dictionary
@@ -58,6 +64,8 @@ export const formatLoadedDocxDocument = async (
       logs
     );
 
+  const authority = findDecisionAuthority(body, options);
+  const evidence = {authority: authority.map(getParagraphVisibleText), supplement};
   const paragraphOverrides =
     isPartyDocumentBranch(
       routing.branch
@@ -84,7 +92,8 @@ export const formatLoadedDocxDocument = async (
     doc,
     options,
     applyCloudDictionary,
-    rebuildParagraph
+    rebuildParagraph,
+    new Set(authority)
   );
 
   formatDocumentBodyParagraphs(
@@ -125,6 +134,16 @@ export const formatLoadedDocxDocument = async (
     options,
     routing,
     schoolPreservedAttachmentContext,
-    logs
+    logs,
+    authority
   );
+  formatAuthority(authority, isPartyDocumentBranch(routing.branch) ? 14 : options.font.sizeNormal);
+  if (supplement.blocks.length) {
+    restoreSupplement(body, supplement, options);
+    normalizeDocumentRunFonts(doc, options.font.family);
+    forceFinalPageMargins(doc, options);
+    ensureTitlePageAndNormalizeSections(doc);
+  }
+  if (authority.length || supplement.blocks.length) enforceSchema(doc);
+  return evidence;
 };

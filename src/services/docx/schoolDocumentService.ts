@@ -37,7 +37,7 @@ import {
   ensureDefaultHeaderReferenceFirst,
   ensureFinalBodySectPr,
 } from './docSection';
-import { HeaderType } from '../../types';
+import { DocxOptions, HeaderType } from '../../types';
 import {
   createHeaderTemplate,
   createSignatureBlock
@@ -149,10 +149,6 @@ export const getSchoolDecisionSpecialLineText = (
 ): string | null => {
   if (!isSchoolDecisionOptions(options)) {
     return null;
-  }
-
-  if (upperText.startsWith("HIỆU TRƯỞNG")) {
-    return upperText;
   }
 
   if (
@@ -377,7 +373,7 @@ const hasAttachmentEvidenceNearbyForSpecialDecision = (
   return startIndex > endingIndex;
 };
 
-const findPreservedAttachmentStartAfterMainDecision = (
+export const findPreservedAttachmentStartAfterMainDecision = (
   targetBody: Element,
   options: any
 ): PreservedAttachmentBoundaryForSpecialDecision | null => {
@@ -542,7 +538,7 @@ const extractPreservedBlocksFrom = (
   return fragment;
 };
 
-const createPortraitSectionBreakBeforePreservedAttachment = (
+export const createPortraitSectionBreakBeforePreservedAttachment = (
   docRef: Document,
   opts: any
 ): Element => {
@@ -752,7 +748,7 @@ const isAttachmentNoteContinuationLineForPreservedDecision = (
   );
 };
 
-const isSingleTopBorderDecorationTableForAttachment = (
+export const isSingleTopBorderDecorationTableForAttachment = (
   node: Node | null
 ): boolean => {
   if (!node || node.nodeType !== 1) return false;
@@ -910,20 +906,6 @@ export const containsSchoolSignatureTableAuthorityText = (
   );
 };
 
-const isSchoolDecisionAuthorityLineForSpecialDecision = (
-  text: string
-): boolean => {
-  const t = normalizeForSpecialDecisionDetect(text);
-
-  return (
-    t.startsWith("HIEU TRUONG TRUONG") ||
-    t.startsWith("HIEU TRUONG") ||
-    t.startsWith("PHO HIEU TRUONG") ||
-    t.startsWith("GIAM DOC") ||
-    t.startsWith("CHU TICH")
-  );
-};
-
 const isDecisionLegalBasisLineForSpecialDecision = (
   text: string
 ): boolean => {
@@ -937,18 +919,16 @@ const isDecisionLegalBasisLineForSpecialDecision = (
   );
 };
 
-const applyMainDecisionAuthoritySpacingForSpecialDecision = (
-  targetBody: Element | null,
-  options: any
+export const applySchoolDecisionLegalBasisSpacing = (
+  targetBody: Element,
+  options: DocxOptions,
+  authority: Element[]
 ): void => {
-  if (!targetBody) {
-    return;
-  }
+  if (options.headerType !== HeaderType.SCHOOL || !authority.length) return;
 
-  const blocks =
-    getDirectChildElements(
-      targetBody
-    );
+  const blocks = getDirectChildElements(targetBody);
+  const lastAuthorityIndex = blocks.indexOf(authority[authority.length - 1]);
+  if (lastAuthorityIndex < 0) return;
 
   const basisAfterTwips =
     String(
@@ -980,245 +960,137 @@ const applyMainDecisionAuthoritySpacingForSpecialDecision = (
       )
     );
 
-  let hasFoundDecisionTitle =
-    false;
-
   for (
-    let i = 0;
-    i < blocks.length;
-    i++
+    let j = lastAuthorityIndex + 1;
+    j < blocks.length;
+    j++
   ) {
-    const text =
+    const basisBlock =
+      blocks[j];
+
+    if (
+      getXmlNodeLocalName(
+        basisBlock
+      ) !== "p"
+    ) {
+      continue;
+    }
+
+    const basisText =
       getXmlNodeText(
-        blocks[i]
+        basisBlock
       ).trim();
 
-    if (!text) {
+    if (!basisText) {
       continue;
     }
 
     /*
-     * “QUYẾT ĐỊNH” đầu tiên là tên loại
-     * văn bản. Sau đó mới đến dòng:
-     * “HIỆU TRƯỞNG TRƯỜNG...”
+     * Gặp “QUYẾT ĐỊNH:” lần thứ hai
+     * thì kết thúc khu vực căn cứ.
      */
     if (
       isMainDecisionCommandForSpecialDecision(
-        text
+        basisText
       )
     ) {
-      hasFoundDecisionTitle =
-        true;
-
-      continue;
+      break;
     }
 
     if (
-      !hasFoundDecisionTitle ||
-      !isSchoolDecisionAuthorityLineForSpecialDecision(
-        text
+      !isDecisionLegalBasisLineForSpecialDecision(
+        basisText
       )
     ) {
-      continue;
+      break;
     }
 
-    /*
-     * Chuẩn hóa khoảng cách của dòng
-     * “HIỆU TRƯỞNG TRƯỜNG...”.
-     */
-    const authorityParagraphProperties =
+    const paragraphProperties =
       getOrCreate(
-        blocks[i],
+        basisBlock,
         "w:pPr"
       );
 
-    const authoritySpacing =
+    const alignment =
       getOrCreate(
-        authorityParagraphProperties,
+        paragraphProperties,
+        "w:jc"
+      );
+
+    setAttr(
+      alignment,
+      "val",
+      "both"
+    );
+
+    const spacing =
+      getOrCreate(
+        paragraphProperties,
         "w:spacing"
       );
 
     setAttr(
-      authoritySpacing,
+      spacing,
       "before",
       "0"
     );
 
+    /*
+     * Tạo khoảng cách sau mỗi căn cứ,
+     * giúp từng căn cứ trở thành một
+     * paragraph độc lập, dễ nhận biết.
+     */
     setAttr(
-      authoritySpacing,
+      spacing,
       "after",
-      "360"
+      basisAfterTwips
     );
 
     setAttr(
-      authoritySpacing,
+      spacing,
       "line",
-      "240"
+      basisLineTwips
     );
 
     setAttr(
-      authoritySpacing,
+      spacing,
       "lineRule",
       "auto"
     );
 
-    /*
-     * Xử lý toàn bộ các paragraph căn cứ,
-     * xét, theo, thực hiện... liên tiếp.
-     *
-     * Không còn chỉ xử lý paragraph đầu tiên.
-     */
-    for (
-      let j = i + 1;
-      j < blocks.length;
-      j++
-    ) {
-      const basisBlock =
-        blocks[j];
-
-      if (
-        getXmlNodeLocalName(
-          basisBlock
-        ) !== "p"
-      ) {
-        continue;
-      }
-
-      const basisText =
-        getXmlNodeText(
-          basisBlock
-        ).trim();
-
-      if (!basisText) {
-        continue;
-      }
-
-      /*
-       * Gặp “QUYẾT ĐỊNH:” lần thứ hai
-       * thì kết thúc khu vực căn cứ.
-       */
-      if (
-        isMainDecisionCommandForSpecialDecision(
-          basisText
-        )
-      ) {
-        break;
-      }
-
-      if (
-        !isDecisionLegalBasisLineForSpecialDecision(
-          basisText
-        )
-      ) {
-        break;
-      }
-
-      const paragraphProperties =
-        getOrCreate(
-          basisBlock,
-          "w:pPr"
-        );
-
-      const alignment =
-        getOrCreate(
-          paragraphProperties,
-          "w:jc"
-        );
-
-      setAttr(
-        alignment,
-        "val",
-        "both"
+    const indentation =
+      getOrCreate(
+        paragraphProperties,
+        "w:ind"
       );
 
-      const spacing =
-        getOrCreate(
-          paragraphProperties,
-          "w:spacing"
-        );
+    setAttr(
+      indentation,
+      "left",
+      "0"
+    );
 
-      setAttr(
-        spacing,
-        "before",
-        "0"
-      );
+    setAttr(
+      indentation,
+      "right",
+      "0"
+    );
 
-      /*
-       * Tạo khoảng cách sau mỗi căn cứ,
-       * giúp từng căn cứ trở thành một
-       * paragraph độc lập, dễ nhận biết.
-       */
-      setAttr(
-        spacing,
-        "after",
-        basisAfterTwips
-      );
+    setAttr(
+      indentation,
+      "firstLine",
+      basisFirstLineTwips
+    );
 
-      setAttr(
-        spacing,
-        "line",
-        basisLineTwips
-      );
+    indentation.removeAttributeNS(
+      W_NS,
+      "hanging"
+    );
 
-      setAttr(
-        spacing,
-        "lineRule",
-        "auto"
-      );
-
-      const indentation =
-        getOrCreate(
-          paragraphProperties,
-          "w:ind"
-        );
-
-      setAttr(
-        indentation,
-        "left",
-        "0"
-      );
-
-      setAttr(
-        indentation,
-        "right",
-        "0"
-      );
-
-      setAttr(
-        indentation,
-        "firstLine",
-        basisFirstLineTwips
-      );
-
-      indentation.removeAttributeNS(
-        W_NS,
-        "hanging"
-      );
-
-      indentation.removeAttribute(
-        "w:hanging"
-      );
-    }
-
-    break;
+    indentation.removeAttribute(
+      "w:hanging"
+    );
   }
-};
-
-export const applySchoolMainDecisionAuthoritySpacingIfApplicable = (
-  targetBody: Element | null,
-  options: any
-): void => {
-  if (
-    options?.headerType !== HeaderType.SCHOOL ||
-    options?.isDecision !== true
-  ) {
-    return;
-  }
-
-  applyMainDecisionAuthoritySpacingForSpecialDecision(
-    targetBody,
-    options
-  );
 };
 
 const getSchoolTypePrefixForAttachmentHeader = (
@@ -1808,7 +1680,7 @@ const setPreservedParagraphRunStyle = (
   }
 };
 
-const applyPreservedParagraphLayout = (
+export const applyPreservedParagraphLayout = (
   p: Element,
   opts: any,
   layout: {
@@ -2551,7 +2423,8 @@ const decoratePreservedAttachmentFragmentLeadIn = (
 const enforceLeadInUnderlineGapAfterAssembly = (
   docRef: Document,
   root: Element,
-  opts: any
+  opts: any,
+  authority: ReadonlySet<Element>
 ): number => {
   const UNDERLINE_WIDTH_TWIPS = "1701";
   const UNDERLINE_ROW_HEIGHT_TWIPS = "397"; // xấp xỉ 0,7 cm
@@ -2644,9 +2517,6 @@ const enforceLeadInUnderlineGapAfterAssembly = (
       );
 
     return (
-      isSchoolDecisionAuthorityLineForSpecialDecision(
-        text
-      ) ||
       isDecisionLegalBasisLineForSpecialDecision(
         text
       ) ||
@@ -2915,6 +2785,7 @@ const enforceLeadInUnderlineGapAfterAssembly = (
       }
 
       if (
+        authority.has(node) ||
         isDocumentTypeTitleText(text) ||
         isIndentedContentHeadingForSpecialDecision(
           text
@@ -3060,46 +2931,7 @@ const enforceLeadInUnderlineGapAfterAssembly = (
         contentStartNode
       ).trim();
 
-    const isAuthorityLine =
-      isSchoolDecisionAuthorityLineForSpecialDecision(
-        contentStartText
-      );
-
-    if (isAuthorityLine) {
-      const pPr = getOrCreate(
-        contentStartNode,
-        "w:pPr"
-      );
-
-      const jc = getOrCreate(
-        pPr,
-        "w:jc"
-      );
-
-      setAttr(
-        jc,
-        "val",
-        "center"
-      );
-
-      const ind = getOrCreate(
-        pPr,
-        "w:ind"
-      );
-
-      setAttr(ind, "left", "0");
-      setAttr(ind, "right", "0");
-      setAttr(ind, "firstLine", "0");
-
-      ind.removeAttributeNS(
-        W_NS,
-        "hanging"
-      );
-
-      ind.removeAttribute(
-        "w:hanging"
-      );
-
+    if (authority.has(contentStartNode)) {
       fixed++;
       continue;
     }
@@ -3294,112 +3126,14 @@ const isSchoolDocumentOptions = (
   );
 };
 
-const enforceFinalSchoolDecisionAuthorityLayout = (
-  targetBody: Element,
-  options: any
-): void => {
-  if (!isSchoolDocumentOptions(options)) {
-    return;
-  }
-
-  const blocks =
-    getDirectChildElements(targetBody);
-
-  const hasDecisionDocument = blocks.some(
-    block =>
-      isMainDecisionCommandForSpecialDecision(
-        getXmlNodeText(block)
-      )
-  );
-
-  if (!hasDecisionDocument) {
-    return;
-  }
-
-  for (const block of blocks) {
-    if (
-      getXmlNodeLocalName(block) !== "p"
-    ) {
-      continue;
-    }
-
-    const text =
-      getXmlNodeText(block).trim();
-
-    if (
-      !isSchoolDecisionAuthorityLineForSpecialDecision(
-        text
-      )
-    ) {
-      continue;
-    }
-
-    const pPr = getOrCreate(
-      block,
-      "w:pPr"
-    );
-
-    const jc = getOrCreate(
-      pPr,
-      "w:jc"
-    );
-
-    setAttr(jc, "val", "center");
-
-    const ind = getOrCreate(
-      pPr,
-      "w:ind"
-    );
-
-    setAttr(ind, "left", "0");
-    setAttr(ind, "right", "0");
-    setAttr(ind, "firstLine", "0");
-
-    ind.removeAttributeNS(
-      W_NS,
-      "hanging"
-    );
-
-    ind.removeAttribute(
-      "w:hanging"
-    );
-
-    const spacing = getOrCreate(
-      pPr,
-      "w:spacing"
-    );
-
-    setAttr(spacing, "before", "0");
-    setAttr(spacing, "after", "360");
-    setAttr(spacing, "line", "240");
-    setAttr(spacing, "lineRule", "auto");
-
-    break;
-  }
-};
-
 export const enforceSchoolLeadInUnderlineGapIfApplicable = (
   docRef: Document,
   root: Element,
-  options: any
+  options: DocxOptions,
+  authority: ReadonlySet<Element>
 ): number => {
-  if (!isSchoolDocumentOptions(options)) {
-    return 0;
-  }
-
-  const fixed =
-    enforceLeadInUnderlineGapAfterAssembly(
-      docRef,
-      root,
-      options
-    );
-
-  enforceFinalSchoolDecisionAuthorityLayout(
-    root,
-    options
-  );
-
-  return fixed;
+  if (!isSchoolDocumentOptions(options)) return 0;
+  return enforceLeadInUnderlineGapAfterAssembly(docRef, root, options, authority);
 };
 
 const createSchoolHeaderTemplate = (

@@ -26,6 +26,7 @@ import {
 import {
   protectQuyetDinhChiBoSummaryPersonNames,
 } from '../specialDocuments/quyetDinhChiBoSummaryNameGuard';
+import { isDecisionBodyBoundary } from './docxDocumentStructure';
 
 type ApplyCloudDictionary = (
   text: string
@@ -366,7 +367,8 @@ export const processDocumentTitleAndSummary = (
   doc: Document,
   options: DocxOptions,
   applyCloudDictionary: ApplyCloudDictionary,
-  rebuildParagraph: RebuildParagraph
+  rebuildParagraph: RebuildParagraph,
+  authority: Set<Element> = new Set()
 ): DocumentTitleSummaryResult => {
   const paragraphs = getNodes(
     doc,
@@ -382,7 +384,7 @@ export const processDocumentTitleAndSummary = (
     new Set<Element>();
 
   const protectedElements =
-    new Set<Element>();
+    new Set<Element>(authority);
 
   let shouldAddSingleLineBeforeBody =
     false;
@@ -544,6 +546,7 @@ export const processDocumentTitleAndSummary = (
     ) {
       const candidateParagraph =
         paragraphs[currentIndex];
+      if (authority.has(candidateParagraph)) break;
 
       if (
         isTableParagraph(
@@ -573,6 +576,8 @@ export const processDocumentTitleAndSummary = (
 
       const upperCandidateText =
         candidateText.toUpperCase();
+
+      if (options.isDecision && isDecisionBodyBoundary(candidateText)) break;
 
       const partyBoundaryAction =
         getPartySummaryBoundaryAction(

@@ -6,12 +6,14 @@ import React, { useState, useEffect } from 'react';
 import { 
   Download, FileDown, ShieldCheck, Zap, FileText, ArrowLeft,
   CheckCircle2, PlayCircle, ChevronDown, ChevronUp, 
-  Sparkles, Settings, Video, AlertCircle, Lock, Globe
+  Sparkles, Settings, Video, Globe
 } from 'lucide-react';
 
 // URL tải installer - SẼ CẬP NHẬT khi xong PDF-3
 const INSTALLER_DOWNLOAD_URL = 'https://github.com/cnttcva/docFormat_Pro/releases/latest';
 const VIDEO_TUTORIAL_URL = 'https://www.youtube.com/results?search_query=docformat+pro+huong+dan+cai+pdf+helper';
+const LOCAL_HELPER_URL = 'http://localhost:8787/';
+const HELPER_HEALTH_URL = `${import.meta.env.PROD ? import.meta.env.BASE_URL : LOCAL_HELPER_URL}health`;
 
 interface FAQItemProps {
   question: string;
@@ -44,31 +46,42 @@ const FAQItem: React.FC<FAQItemProps> = ({ question, answer }) => {
 };
 
 export default function DownloadHelperPage() {
-  // Kiểm tra Helper có chạy không (để hiện banner thành công)
-  const [helperOnline, setHelperOnline] = useState<boolean | null>(null);
+  const [helperOnline, setHelperOnline] = useState(false);
 
   useEffect(() => {
+    let request: AbortController | undefined;
     const checkHelper = async () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 3000);
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3000);
-        
-        const response = await fetch('http://localhost:8787/health', {
-          method: 'GET',
+        const response = await fetch(HELPER_HEALTH_URL, {
           cache: 'no-store',
+          credentials: 'omit',
+          redirect: 'error',
           signal: controller.signal,
         });
-        
-        clearTimeout(timeoutId);
-        setHelperOnline(response.ok);
+        const health = response.ok ? await response.json() : null;
+        if (request === controller) {
+          setHelperOnline(health?.ok === true &&
+            (health.libreOfficeDetected === true || health.libreOfficeFound === true));
+        }
       } catch {
-        setHelperOnline(false);
+        if (request === controller) setHelperOnline(false);
+      } finally {
+        window.clearTimeout(timeout);
       }
     };
     
-    checkHelper();
-    const interval = setInterval(checkHelper, 5000);
-    return () => clearInterval(interval);
+    void checkHelper();
+    const interval = window.setInterval(checkHelper, 5000);
+    return () => {
+      window.clearInterval(interval);
+      const pending = request;
+      request = undefined;
+      pending?.abort();
+    };
   }, []);
 
   // Cuộn đến section khi có hash trong URL (vd: /download-helper#cap-phep-trinh-duyet)
@@ -90,7 +103,7 @@ export default function DownloadHelperPage() {
   };
 
   const handleBackToApp = () => {
-    window.location.href = '/';
+    window.location.href = import.meta.env.BASE_URL;
   };
 
   return (
@@ -142,8 +155,8 @@ export default function DownloadHelperPage() {
             <div className="max-w-md mx-auto p-4 bg-emerald-50 border-2 border-emerald-200 rounded-2xl flex items-center gap-3 animate-fadeIn">
               <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
               <div className="text-left flex-1">
-                <p className="font-bold text-emerald-900 text-sm">
-                  PDF Helper đã được cài đặt!
+                <p role="status" className="font-bold text-emerald-900 text-sm">
+                  {import.meta.env.PROD ? 'Dịch vụ xuất PDF trên website đã sẵn sàng' : 'PDF Helper trên máy đã sẵn sàng'}
                 </p>
                 <p className="text-xs text-emerald-700 mt-0.5">
                   Bạn có thể quay lại app và bấm "Tải PDF" ngay.
@@ -267,9 +280,9 @@ export default function DownloadHelperPage() {
                 3
               </div>
               <div className="flex-1">
-                <h3 className="font-bold text-slate-800 mb-1">Quay lại app và bấm "Tải PDF"</h3>
+                <h3 className="font-bold text-slate-800 mb-1">Kiểm tra Helper sau khi cài</h3>
                 <p className="text-sm text-slate-600 mb-3">
-                  Sau khi cài xong, badge <strong>PDF Helper: ON</strong> sẽ tự động hiện ở góc app. Bấm <strong>"Tải PDF"</strong> là có ngay file PDF chất lượng cao.
+                  Mở trang trạng thái bên dưới để kiểm tra Helper trên máy. Trên website, nút <strong>Tải PDF</strong> dùng dịch vụ xuất PDF của website.
                 </p>
                 <button
                   onClick={handleBackToApp}
@@ -282,62 +295,27 @@ export default function DownloadHelperPage() {
           </div>
         </div>
 
-        {/* Section: Cấp phép trình duyệt - cho user gặp lỗi Mixed Content */}
+        {/* Giữ ID để các liên kết hướng dẫn từ phiên bản trước vẫn tới đúng mục. */}
         <div 
           id="cap-phep-trinh-duyet"
           className="bg-white rounded-3xl shadow-sm border-2 border-purple-200 p-6 sm:p-10 mb-8"
         >
           <h2 className="text-2xl font-black text-slate-800 mb-2 flex items-center gap-2">
-            <Lock className="w-6 h-6 text-purple-600" />
-            Cấp phép trình duyệt (chỉ làm 1 lần)
+            <FileDown className="w-6 h-6 text-purple-600" />
+            Kiểm tra PDF Helper trên máy
           </h2>
           <p className="text-slate-500 mb-6">
-            Trình duyệt cần được cấp phép để kết nối với PDF Helper trên máy bạn. Đây là cài đặt một lần - chỉ cần làm 1 lần là dùng mãi.
+            Sau khi cài và khởi động Helper, mở trang trạng thái trên máy trong thẻ mới. Nếu trang không mở, hãy kiểm tra Helper đã chạy trong Windows.
           </p>
 
-          <div className="bg-purple-50 border border-purple-200 rounded-2xl p-5 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-7 h-7 bg-purple-600 text-white rounded-full flex items-center justify-center font-black text-sm shrink-0 mt-0.5">
-                1
-              </div>
-              <p className="text-sm text-slate-700">
-                Vào trang docFormat Pro, click <strong>icon ổ khóa 🔒 / icon ⓘ</strong> bên trái thanh URL
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <div className="w-7 h-7 bg-purple-600 text-white rounded-full flex items-center justify-center font-black text-sm shrink-0 mt-0.5">
-                2
-              </div>
-              <p className="text-sm text-slate-700">
-                Chọn <strong>"Cài đặt trang web"</strong> → click <strong>"Các quyền và tuỳ chọn cài đặt khác"</strong>
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <div className="w-7 h-7 bg-purple-600 text-white rounded-full flex items-center justify-center font-black text-sm shrink-0 mt-0.5">
-                3
-              </div>
-              <p className="text-sm text-slate-700">
-                Cuộn xuống tìm <strong>"Nội dung không an toàn"</strong> (Insecure content) → đổi từ <strong>"Chặn"</strong> sang <strong>"Cho phép"</strong>
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <div className="w-7 h-7 bg-purple-600 text-white rounded-full flex items-center justify-center font-black text-sm shrink-0 mt-0.5">
-                4
-              </div>
-              <p className="text-sm text-slate-700">
-                Reload trang docFormat Pro (bấm <kbd className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-mono">F5</kbd>) → bấm "Tải PDF" → Thành công!
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
-            <p className="font-bold mb-1 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4" /> Tại sao cần làm bước này?
-            </p>
-            <p>
-              Trình duyệt mặc định chặn các website HTTPS gọi đến địa chỉ HTTP local (localhost) vì lý do bảo mật. PDF Helper chạy ở localhost nên cần được cấp phép một lần.
-            </p>
-          </div>
+          <a
+            href={LOCAL_HELPER_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm rounded-xl font-bold transition-colors"
+          >
+            Mở trang trạng thái trên máy
+          </a>
         </div>
 
         {/* Video tutorial section */}

@@ -16,9 +16,9 @@ export const executeDocxProcessingPipeline = async (
   const routing = createLockedDocumentBranch(options.headerType);
   logs.push(`[BRANCH] ${routing.branch}`);
 
-  await formatLoadedDocxDocument(
+  const structure = await formatLoadedDocxDocument(
     doc, body, zip, parser, options, routing, dictionary, logs
   );
 
-  return finalizeDocxPackage(zip, doc, docXmlPath, options, logs);
+  return finalizeDocxPackage(zip, doc, docXmlPath, options, logs, structure);
 };
