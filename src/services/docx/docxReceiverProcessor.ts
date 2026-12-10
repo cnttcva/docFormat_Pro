@@ -1,169 +1,62 @@
-import { DocxOptions } from '../../types';
-import { getNodes } from './docxXmlUtils';
-import {
-  shouldSkipAutoFormatNoiNhanForSchool,
-  containsSchoolAdministrativeAuthorityTextIfApplicable,
-} from './schoolDocumentService';
-import {
-  applyPartyReceiverParagraphFormatting,
-} from './partyDocumentService';
-import { autoCorrectText } from '../textCorrector';
+import { DocxOptions, HeaderType } from '../../types';
+import { usesDirectRecipientBlock } from '../recipientPolicyService';
 import { coreSmartFormat } from '../docTextProcessor';
+import { autoCorrectText } from '../textCorrector';
 
-/**
- * Tự động định dạng vùng "Nơi nhận".
- *
- * Hàm này chỉ điều phối:
- * - bỏ qua phần Nơi nhận School đã được module riêng khóa cứng;
- * - chuyển xử lý Party sang partyDocumentService;
- * - áp dụng luồng mặc định cho các loại văn bản còn lại.
- */
-export const formatDocumentReceiverParagraphs = (
-  doc: Document,
+const cleanReceiver = (value: unknown): string =>
+  String(value ?? '').normalize('NFC').trim().replace(/^[\s\-+*•–—]+/, '').replace(/[.,;\s]+$/, '');
+
+const archiveLabel = /^(?:lưu|luu)(?:\s*:\s*|\s+|$)/iu;
+
+export const formatArchiveLine = (value?: string): string => {
+  const code = cleanReceiver(value).replace(archiveLabel, '').trim();
+  return code ? `- Lưu: ${code}.` : '';
+};
+
+// Format the declared fields before creating Word paragraphs. The archive never
+// enters the ordinary recipient or spelling/dictionary rules.
+export const formatDeclaredReceiverLines = (
   options: DocxOptions,
-  applyCloudDictionary: (text: string) => string
-): void => {
-  const allParagraphs = getNodes(
-    doc,
-    "p"
-  );
-
-  let inReceiverZone = false;
-
-  const skipAutoFormatForSchool =
-    shouldSkipAutoFormatNoiNhanForSchool(
-      options
-    );
-
-  for (const paragraph of allParagraphs) {
-    if (skipAutoFormatForSchool) {
-      continue;
-    }
-
-    const textNodes = getNodes(
-      paragraph,
-      "t"
-    );
-
-    if (textNodes.length === 0) {
-      continue;
-    }
-
-    const fullText = textNodes
-      .map(textNode => textNode.textContent || "")
-      .join("");
-
-    const upperFullText =
-      fullText.trim().toUpperCase();
-
-    if (
-      upperFullText === "NƠI NHẬN:" ||
-      upperFullText === "NƠI NHẬN"
-    ) {
-      inReceiverZone = true;
-      continue;
-    }
-
-    if (!inReceiverZone) {
-      continue;
-    }
-
-    if (
-      containsSchoolAdministrativeAuthorityTextIfApplicable(
-        upperFullText,
-        options
-      ) ||
-      [
-        "BÍ THƯ",
-        "T/M",
-        "KT.",
-        "QUYỀN",
-        "CHỦ TỌA",
-        "THƯ KÝ",
-        "NGƯỜI LẬP",
-        "NGƯỜI VIẾT",
-        "TỔ TRƯỞNG",
-        "DUYỆT"
-      ].some(keyword =>
-        upperFullText.includes(keyword)
-      )
-    ) {
-      inReceiverZone = false;
-      continue;
-    }
-
-    if (
-      fullText.trim().length === 0 ||
-      fullText.trim().length >= 150
-    ) {
-      continue;
-    }
-
-    const cleanText = fullText
-      .replace(/^[\-\+•\s]+/, '')
-      .trim();
-
-    if (!cleanText) {
-      continue;
-    }
-
-    const prefixMatch =
-      fullText.match(/^[\-\+•\s]+/);
-
-    const prefix =
-      prefixMatch ? prefixMatch[0] : "";
-
-    const partyReceiverHandled =
-      applyPartyReceiverParagraphFormatting(
-        paragraph,
-        textNodes,
-        cleanText,
-        prefix,
-        options,
-        applyCloudDictionary
-      );
-
-    if (partyReceiverHandled) {
-      continue;
-    }
-
-    const lowerText =
-      cleanText.toLowerCase();
-
-    let formattedText =
-      coreSmartFormat(lowerText);
-
-    formattedText =
-      applyCloudDictionary(
-        autoCorrectText(formattedText)
-      );
-
-    if (
-      lowerText.startsWith("lưu") ||
-      lowerText.includes("lưu vt")
-    ) {
-      formattedText =
-        formattedText.replace(
-          /[\.\,\;]+$/,
-          ''
-        ) + ".";
-    } else if (!formattedText.endsWith(";")) {
-      formattedText =
-        formattedText.replace(
-          /[\.\,\;]+$/,
-          ''
-        ) + ";";
-    }
-
-    textNodes[0].textContent =
-      prefix + formattedText;
-
-    for (
-      let index = 1;
-      index < textNodes.length;
-      index++
-    ) {
-      textNodes[index].textContent = "";
-    }
+  applyCloudDictionary: (text: string) => string = text => text
+): string[] => {
+  const receivers = Array.isArray(options.additionalReceivers)
+    ? options.additionalReceivers.map(cleanReceiver).filter(Boolean)
+    : [];
+  if (usesDirectRecipientBlock(options) && Array.isArray(options.directRecipients)
+      && options.directRecipients.some(value => cleanReceiver(value))) {
+    receivers.unshift('Như trên');
   }
+
+  const archive = formatArchiveLine(options.archiveReceiver);
+  const lines = receivers.map((value, index) => {
+    let text = value.replace(/\btpt\b/ig, 'TPT').replace(/\bhscb\b/ig, 'HSCB').replace(/\bbt\b/ig, 'BT');
+    if (options.headerType === HeaderType.DEPARTMENT && text.length + 3 < 150) {
+      text = applyCloudDictionary(autoCorrectText(coreSmartFormat(text.toLowerCase())));
+    } else if (options.headerType === HeaderType.PARTY) {
+      text = text.replace(/\s+/g, ' ');
+      if (/^(?:như trên|nhu tren)$/i.test(text)) text = 'Như trên';
+    }
+
+    const lastSchoolRecipient = options.headerType === HeaderType.SCHOOL && !archive && index === receivers.length - 1;
+    return `- ${text.replace(/[.,;]+$/, '')}${lastSchoolRecipient ? '.' : ';'}`;
+  });
+  if (archive) lines.push(archive);
+  return lines;
+};
+
+// Older decision callers supplied an explicit combined recipient list.
+export const formatDecisionReceiverLines = (
+  options: DocxOptions & { receivers?: string[] }
+): string[] => {
+  if (options.additionalReceivers !== undefined || options.archiveReceiver !== undefined || !Array.isArray(options.receivers)) {
+    return formatDeclaredReceiverLines(options);
+  }
+
+  return options.receivers.map((line, index, all) => {
+    const text = cleanReceiver(line);
+    if (!text) return '';
+    if (archiveLabel.test(text)) return formatArchiveLine(text);
+    const lastSchoolRecipient = options.headerType === HeaderType.SCHOOL && index === all.length - 1;
+    return `- ${text}${lastSchoolRecipient ? '.' : ';'}`;
+  }).filter(Boolean);
 };

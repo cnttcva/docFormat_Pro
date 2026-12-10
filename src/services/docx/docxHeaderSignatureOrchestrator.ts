@@ -40,7 +40,8 @@ export const insertDocumentHeaderAndSignatureBlocks = (
   body: Element | undefined,
   options: DocxOptions,
   routing: LockedDocumentBranch,
-  detectedDocType: string
+  detectedDocType: string,
+  applyCloudDictionary?: (text: string) => string
 ): void => {
   if (
     options.headerType === HeaderType.NONE ||
@@ -153,7 +154,8 @@ export const insertDocumentHeaderAndSignatureBlocks = (
       createSchoolSignatureBlockIfApplicable(
         doc,
         options as any,
-        detectedDocType
+        detectedDocType,
+        applyCloudDictionary
       ) ??
       createSignatureBlock(
         doc,

@@ -1,11 +1,14 @@
 import { DocxOptions, HeaderType } from '../../../types';
-import { resolvePartyOrganizationKind } from '../../partyOrganizationService';
+import { getPartySignatureAuthorityLabelForKind, resolvePartyOrganizationKind } from '../../partyOrganizationService';
 import { resolvePartyDocumentDefinition } from '../../compliance/legalCompliancePolicy';
+import { cleanSignerName, cleanSignerTitle, partySignerTitleLines, SIGNATURE_TABLE_CAPTION } from '../../signerFormatting';
+import { formatArchiveLine } from '../docxReceiverProcessor';
 import {
   W_NS,
   getNodes,
   getXmlNodeLocalName,
   getXmlNodeText,
+  getParagraphVisibleText,
   getDirectChildElements
 } from '../docxXmlUtils';
 import { cmToTwips } from '../docSection';
@@ -226,31 +229,58 @@ const validateTitleSignatureAndReceiver = (
   if (options.isCongVan !== true && title && !text.includes(title)) {
     add(findings, 'SF-TITLE-001', 'Thiếu tên loại văn bản sau định dạng.', title, symbol);
   }
-  if (!text.includes('NƠI NHẬN')) {
+  // In ordinary templates the signature is last. A decision can have an annex
+  // after its main signature. Read each column separately and keep paragraph boundaries.
+  const tables = directByName(body, 'tbl');
+  if (!options.isDecision) tables.reverse();
+  const table = tables.find(table => getWordAttr(
+    directByName(table, 'tblPr')[0]?.getElementsByTagNameNS(W_NS, 'tblCaption')[0], 'val'
+  ) === SIGNATURE_TABLE_CAPTION);
+  const signature = table && directByName(table, 'tr').map(row =>
+    directByName(row, 'tc').map(cell => directByName(cell, 'p').map(getParagraphVisibleText))
+  );
+  const receivers = signature?.find(row => row[0]?.[0] === 'Nơi nhận:')?.[0];
+  if (!receivers) {
     add(findings, 'SF-REC-001', 'Thiếu khối Nơi nhận sau định dạng.');
+  } else if (options.archiveReceiver) {
+    const expected = formatArchiveLine(options.archiveReceiver);
+    if (expected && receivers[receivers.length - 1] !== expected) {
+      add(findings, 'SF-REC-001', 'Dòng lưu khác dữ liệu khai báo.', expected, receivers[receivers.length - 1]);
+    }
   }
 
-  const requireText = (value: unknown, code: string, label: string) => {
-    const expected = normalize(value);
-    if (expected && !text.includes(expected)) {
-      add(findings, code, `Thiếu ${label} sau định dạng.`, expected, '<missing>');
+  const requireLine = (lines: string[], expected: string, code: string, label: string) => {
+    if (expected && !lines.includes(expected)) {
+      add(findings, code, `Sai ${label} sau định dạng.`, expected, '<missing>');
     }
   };
-
+  const signerLines = signature?.flatMap(row => row[1] || []).filter(Boolean) || [];
+  const approverLines = signature?.filter(row => row[0] !== receivers).flatMap(row => row[0]) || [];
   if (options.isMinutes === true) {
-    requireText(options.presiderName, 'SF-SIG-001', 'họ tên Chủ tọa');
-    requireText(options.secretaryName, 'SF-SIG-001', 'họ tên Thư ký');
-    if (!text.includes('CHỦ TỌA') || !text.includes('THƯ KÝ')) {
-      add(findings, 'SF-SIG-001', 'Biên bản thiếu nhãn CHỦ TỌA hoặc THƯ KÝ.');
-    }
+    requireLine(signerLines, 'CHỦ TỌA', 'SF-SIG-001', 'chức danh Chủ tọa');
+    requireLine(approverLines, 'THƯ KÝ', 'SF-SIG-001', 'chức danh Thư ký');
+    requireLine(signerLines, cleanSignerName(options.presiderName), 'SF-SIG-001', 'họ tên Chủ tọa');
+    requireLine(approverLines, cleanSignerName(options.secretaryName), 'SF-SIG-001', 'họ tên Thư ký');
   } else {
-    requireText(options.signerName, 'SF-SIG-001', 'họ tên người ký');
-    requireText(options.signerTitle, 'SF-SIG-002', 'chức vụ người ký');
+    requireLine(signerLines, cleanSignerName(options.signerName), 'SF-SIG-001', 'họ tên người ký');
+    const title = cleanSignerTitle(options.signerTitle);
+    const lines = options.headerType === HeaderType.PARTY
+      ? partySignerTitleLines(getPartySignatureAuthorityLabelForKind(
+          resolvePartyOrganizationKind(options.partyOrganizationKind, options.orgInfo?.partyCell || '')
+        ), title)
+      : title.split('\n');
+    for (const line of lines) {
+      requireLine(signerLines, line, 'SF-SIG-002', 'chức vụ người ký');
+    }
   }
 
   if (options.headerType === HeaderType.DEPARTMENT && options.isMinutes !== true) {
-    requireText(options.approverName, 'SF-SIG-001', 'họ tên người duyệt');
-    requireText(options.approverTitle, 'SF-SIG-002', 'chức vụ người duyệt');
+    requireLine(approverLines, cleanSignerName(options.approverName), 'SF-SIG-001', 'họ tên người duyệt');
+    const title = cleanSignerTitle(options.approverTitle);
+    for (const line of title.split('\n')) {
+      const expected = title === 'HIỆU TRƯỞNG' ? 'DUYỆT CỦA HIỆU TRƯỞNG' : line;
+      requireLine(approverLines, expected, 'SF-SIG-002', 'chức vụ người duyệt');
+    }
   }
 
   if (options.isDecision === true) {

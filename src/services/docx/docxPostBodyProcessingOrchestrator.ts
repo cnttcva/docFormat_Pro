@@ -14,9 +14,6 @@ import {
   insertDocumentHeaderAndSignatureBlocks
 } from './docxHeaderSignatureOrchestrator';
 import {
-  formatDocumentReceiverParagraphs
-} from './docxReceiverProcessor';
-import {
   cleanupDocumentEmptyParagraphs
 } from './docxEmptyParagraphCleanup';
 
@@ -58,7 +55,8 @@ export const runDocumentPostBodyProcessing = (
     body,
     options,
     routing,
-    detectedDocType
+    detectedDocType,
+    applyCloudDictionary
   );
   normalizeDocumentRunFonts(
     doc,
@@ -75,12 +73,6 @@ export const runDocumentPostBodyProcessing = (
       options
     );
   }
-
-  formatDocumentReceiverParagraphs(
-    doc,
-    options,
-    applyCloudDictionary
-  );
 
   cleanupDocumentEmptyParagraphs(
     doc,

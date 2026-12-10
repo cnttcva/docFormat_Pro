@@ -3787,7 +3787,8 @@ const removeExistingSchoolMinutesSignatureTableIfExactMatch = (
 const createSchoolSignatureBlock = (
   doc: Document,
   options: any,
-  docType: string
+  docType: string,
+  applyCloudDictionary?: (text: string) => string
 ): Element => {
   const headerType =
     options?.headerType === HeaderType.DEPARTMENT
@@ -3800,14 +3801,16 @@ const createSchoolSignatureBlock = (
       ...options,
       headerType
     },
-    docType
+    docType,
+    applyCloudDictionary
   );
 };
 
 export const createSchoolSignatureBlockIfApplicable = (
   doc: Document,
   options: any,
-  docType: string
+  docType: string,
+  applyCloudDictionary?: (text: string) => string
 ): Element | null => {
   if (!isSchoolDocumentOptions(options)) {
     return null;
@@ -3820,7 +3823,8 @@ export const createSchoolSignatureBlockIfApplicable = (
   return createSchoolSignatureBlock(
     doc,
     options,
-    docType
+    docType,
+    applyCloudDictionary
   );
 };
 

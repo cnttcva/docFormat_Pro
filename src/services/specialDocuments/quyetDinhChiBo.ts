@@ -1,3 +1,5 @@
+import { cleanSignerName, cleanSignerTitle, partySignerTitleLines, SIGNATURE_TABLE_CAPTION } from '../signerFormatting';
+import { formatDecisionReceiverLines } from '../docx/docxReceiverProcessor';
 import {
   W_NS,
   getOrCreate,
@@ -1151,264 +1153,6 @@ export const createQuyetDinhChiBoAttachmentStandardHeader = (
   );
 };
 
-const cleanSignerTitle = (title: string): string => {
-  const t = normalizeForDetect(title || '');
-
-  if (!t) return '';
-  if (t.includes('PHO BI THU')) return 'PHÓ BÍ THƯ';
-  if (t.includes('BI THU')) return 'BÍ THƯ';
-  if (t.includes('CHI UY VIEN')) return 'CHI ỦY VIÊN';
-
-  return normalizeText(title).toUpperCase();
-};
-
-const cleanSignerName = (name: string): string => {
-  if (!name) return '';
-
-  return normalizeText(name)
-    .replace(/[\.,;]+$/, '')
-    .split(' ')
-    .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
-};
-
-const toReceiverLocalityCase = (
-  value: string
-): string => {
-  const clean = normalizeText(value)
-    .replace(
-      /^(?:ĐẢNG\s+BỘ|ĐẢNG\s+ỦY|ĐẢNG\s+UỶ)\s+/iu,
-      ''
-    )
-    .replace(
-      /^(?:ỦY\s+BAN\s+NHÂN\s+DÂN|UBND)\s+/iu,
-      ''
-    )
-    .trim();
-
-  if (!clean) {
-    return '';
-  }
-
-  const words = clean
-    .toLocaleLowerCase('vi-VN')
-    .split(/\s+/)
-    .filter(Boolean);
-
-  return words
-    .map((word, index) => {
-      const isAdministrativePrefix =
-        (
-          index === 0 &&
-          (
-            word === 'xã' ||
-            word === 'phường'
-          )
-        ) ||
-        (
-          index === 0 &&
-          word === 'thị'
-        ) ||
-        (
-          index === 1 &&
-          words[0] === 'thị' &&
-          word === 'trấn'
-        );
-
-      if (isAdministrativePrefix) {
-        return word;
-      }
-
-      return (
-        word
-          .charAt(0)
-          .toLocaleUpperCase('vi-VN') +
-        word.slice(1)
-      );
-    })
-    .join(' ');
-};
-
-const findPartyParentBodyInDocument = (
-  doc: Document
-): string => {
-  const body = getBody(doc);
-
-  if (!body) {
-    return '';
-  }
-
-  const blocks = getDirectBodyBlocks(body)
-    .slice(0, 30);
-
-  for (const block of blocks) {
-    const text = getText(block);
-    const detectedText =
-      normalizeForDetect(text);
-
-    const isPartyParentBody =
-      detectedText.startsWith(
-        'DANG BO XA '
-      ) ||
-      detectedText.startsWith(
-        'DANG BO PHUONG '
-      ) ||
-      detectedText.startsWith(
-        'DANG BO THI TRAN '
-      ) ||
-      detectedText.startsWith(
-        'DANG UY XA '
-      ) ||
-      detectedText.startsWith(
-        'DANG UY PHUONG '
-      ) ||
-      detectedText.startsWith(
-        'DANG UY THI TRAN '
-      );
-
-    if (isPartyParentBody) {
-      return text;
-    }
-  }
-
-  return '';
-};
-
-const resolvePartyCommitteeReceiver = (
-  options: any,
-  doc: Document
-): string => {
-  const partyOrg =
-    options?.partyOrgInfo || {};
-
-  const org =
-    options?.orgInfo || {};
-
-  const documentPartyBody =
-    findPartyParentBodyInDocument(
-      doc
-    );
-
-  /**
-   * Nơi nhận cấp trên của tổ chức Đảng trong trường
-   * phải lấy từ Đảng bộ xã/phường/thị trấn trực tiếp.
-   *
-   * Không lấy governingBody vì đây có thể là cơ quan
-   * quản lý hành chính như Sở GD&ĐT hoặc UBND.
-   *
-   * Không lấy dangUy vì đây có thể là chính Đảng ủy
-   * trường đang ban hành văn bản.
-   */
-  const candidates = [
-    options?.partyUpper,
-    options?.parentPartyBody,
-
-    partyOrg.partyUpper,
-    partyOrg.dangBo,
-    partyOrg.parentPartyBody,
-    partyOrg.governingPartyBody,
-
-    org.partyUpper,
-    org.dangBo,
-    org.parentPartyBody,
-    org.governingPartyBody,
-
-    documentPartyBody
-  ];
-
-  const rawValue =
-    candidates
-      .map(value =>
-        normalizeText(
-          String(value || '')
-        )
-      )
-      .find(Boolean) || '';
-
-  const locality =
-    toReceiverLocalityCase(
-      rawValue
-    );
-
-  return locality
-    ? `Đảng bộ ${locality}`
-    : 'Đảng bộ';
-};
-
-const hasAutoArticleReceiver = (
-  receivers: unknown[]
-): boolean => {
-  return receivers.some(item => {
-    const detectedText =
-      normalizeForDetect(
-        String(item || '')
-      );
-
-    return detectedText.includes(
-      'NHU DIEU'
-    );
-  });
-};
-
-const getQuyetDinhChiBoReceivers = (
-  options: any,
-  doc: Document,
-  _forcedArticleNumber?: string
-): string[] => {
-  const optionReceivers =
-    Array.isArray(options?.receivers)
-      ? options.receivers
-          .map(
-            (item: unknown) =>
-              String(item || '')
-          )
-          .filter(Boolean)
-      : [];
-
-  if (
-    optionReceivers.length > 0 &&
-    !hasAutoArticleReceiver(
-      optionReceivers
-    )
-  ) {
-    return optionReceivers;
-  }
-
-  const partyCommitteeReceiver =
-    resolvePartyCommitteeReceiver(
-      options,
-      doc
-    );
-
-  return [
-    `- ${partyCommitteeReceiver} (để báo cáo)`,
-    '- BXDĐ của Đảng ủy (để báo cáo)',
-    '- Như Điều .... (để thực hiện)',
-    '- ........................ (để biết)',
-    '- Lưu VT'
-  ];
-};
-
-const normalizeReceiverEnd = (
-  text: string,
-  _index: number,
-  _total: number
-): string => {
-  const cleanText = normalizeText(text)
-    .replace(/[.,;]+$/, '');
-
-  if (!cleanText) return cleanText;
-
-  const isStorageLine =
-    /^(?:[-+*•–—]\s*)?(?:lưu|luu)\b/i.test(
-      cleanText
-    );
-
-  return isStorageLine
-    ? `${cleanText}.`
-    : `${cleanText};`;
-};
 
 export const createQuyetDinhChiBoSignatureBlock = (
   doc: Document,
@@ -1417,6 +1161,7 @@ export const createQuyetDinhChiBoSignatureBlock = (
 ): Element => {
   const tbl = doc.createElementNS(W_NS, 'w:tbl');
   const tblPr = getOrCreate(tbl, 'w:tblPr');
+  setAttr(getOrCreate(tblPr, 'w:tblCaption'), 'val', SIGNATURE_TABLE_CAPTION);
 
   const tblBorders = getOrCreate(tblPr, 'w:tblBorders');
   ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].forEach(side => {
@@ -1475,14 +1220,8 @@ export const createQuyetDinhChiBoSignatureBlock = (
     before: '240'
   }));
 
-  const receivers = getQuyetDinhChiBoReceivers(
-    options,
-    doc,
-    String(options?.receiverArticleNumber || '')
-  );
-
-  receivers.forEach((receiver, index) => {
-    tc1.appendChild(createP(doc, normalizeReceiverEnd(receiver, index, receivers.length), {
+  formatDecisionReceiverLines(options).forEach(receiver => {
+    tc1.appendChild(createP(doc, receiver, {
       align: 'left',
       size: 12,
       left: '340',
@@ -1494,18 +1233,14 @@ export const createQuyetDinhChiBoSignatureBlock = (
   const signerName = cleanSignerName(options?.signerName);
   const signerAuthority = isDangUySchoolDecision(options, doc, _docType) ? 'T/M ĐẢNG ỦY' : 'T/M CHI BỘ';
 
-  tc2.appendChild(createP(doc, signerAuthority, {
-    bold: true,
-    align: 'center',
-    size: 14,
-    before: '240'
-  }));
-
-  tc2.appendChild(createP(doc, signerTitle, {
-    bold: true,
-    align: 'center',
-    size: 14
-  }));
+  partySignerTitleLines(signerAuthority, signerTitle).forEach((line, index) => {
+    tc2.appendChild(createP(doc, line, {
+      bold: true,
+      align: 'center',
+      size: 14,
+      before: index === 0 ? '240' : '0'
+    }));
+  });
 
   for (let i = 0; i < 4; i++) {
     tc2.appendChild(createP(doc, '', {

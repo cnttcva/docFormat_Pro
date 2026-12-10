@@ -1,5 +1,7 @@
 // File: src/services/specialDocuments/quyetDinhNT.ts
 import { HeaderType } from '../../types';
+import { formatDecisionReceiverLines } from '../docx/docxReceiverProcessor';
+import { cleanSignerName, cleanSignerTitle, schoolSignerTitleLines, SIGNATURE_TABLE_CAPTION } from '../signerFormatting';
 import {
   W_NS,
   getOrCreate,
@@ -55,36 +57,6 @@ const getText = (el: Element): string => {
       .map(node => node.textContent || '')
       .join('')
   );
-};
-
-const cleanSignerTitle = (title: string): string => {
-  if (!title) return '';
-
-  const cleaned = title
-    .normalize('NFC')
-    .replace(/[\.\,\;]+$/, '')
-    .trim()
-    .toUpperCase();
-
-  if (cleaned.includes('PHÓ HIỆU TRƯỞNG')) return 'PHÓ HIỆU TRƯỞNG';
-  if (cleaned.includes('HIỆU TRƯỞNG')) return 'HIỆU TRƯỞNG';
-
-  return cleaned;
-};
-
-const cleanSignerName = (name: string): string => {
-  if (!name) return '';
-
-  const cleaned = name
-    .normalize('NFC')
-    .replace(/[\.\,\;]+$/, '')
-    .trim();
-
-  return cleaned
-    .split(' ')
-    .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
 };
 
 const isQuyetDinhNT = (
@@ -1560,25 +1532,6 @@ const getMainDecisionExecutionArticleNumber = (doc: Document): string => {
   return lastArticleNumber;
 };
 
-const getQuyetDinhNTReceivers = (options: any, doc: Document): string[] => {
-  if (Array.isArray(options?.receivers) && options.receivers.length > 0) {
-    return options.receivers.map((item: unknown) => String(item || '')).filter(Boolean);
-  }
-
-  return [
-  '- Như Điều ...... (t/h)',
-  '- Các tổ chuyên môn',
-  '- Các tổ chức Đoàn thể',
-  '- Lưu: VT'
-];
-};
-
-const normalizeReceiverEnd = (text: string, index: number, total: number): string => {
-  const cleanText = normalizeText(text).replace(/[\.\,\;]+$/, '');
-  if (!cleanText) return cleanText;
-
-  return index === total - 1 ? `${cleanText}.` : `${cleanText};`;
-};
 
 export const createQuyetDinhNTSignatureBlock = (
   doc: Document,
@@ -1589,6 +1542,7 @@ export const createQuyetDinhNTSignatureBlock = (
 
   const tbl = createElement('w:tbl');
   const tblPr = getOrCreate(tbl, 'w:tblPr');
+  setAttr(getOrCreate(tblPr, 'w:tblCaption'), 'val', SIGNATURE_TABLE_CAPTION);
 
   const tblBorders = getOrCreate(tblPr, 'w:tblBorders');
   ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].forEach(side => {
@@ -1647,10 +1601,8 @@ export const createQuyetDinhNTSignatureBlock = (
     size: 12
   }));
 
-  const receivers = getQuyetDinhNTReceivers(options, doc);
-
-  receivers.forEach((receiver, index) => {
-    tc1.appendChild(createP(doc, normalizeReceiverEnd(receiver, index, receivers.length), {
+  formatDecisionReceiverLines(options).forEach(receiver => {
+    tc1.appendChild(createP(doc, receiver, {
       align: 'left',
       size: 11,
       left: '340',
@@ -1661,29 +1613,16 @@ export const createQuyetDinhNTSignatureBlock = (
   const signerTitle = cleanSignerTitle(options?.signerTitle) || 'HIỆU TRƯỞNG';
   const signerName = cleanSignerName(options?.signerName);
 
-  if (signerTitle.includes('PHÓ')) {
-    const baseTitle = signerTitle.replace('PHÓ ', '');
-
-    tc2.appendChild(createP(doc, `KT. ${baseTitle}`, {
-      bold: true,
-      align: 'center',
-      size: 14
-    }));
-
-    tc2.appendChild(createP(doc, signerTitle, {
-      bold: true,
-      align: 'center',
-      size: 14
-    }));
-  } else {
-    tc2.appendChild(createP(doc, signerTitle, {
+  const titleLines = schoolSignerTitleLines(signerTitle);
+  for (const line of titleLines) {
+    tc2.appendChild(createP(doc, line, {
       bold: true,
       align: 'center',
       size: 14
     }));
   }
 
-  const blankLines = signerTitle.includes('PHÓ') ? 4 : 5;
+  const blankLines = titleLines.length > 1 ? 4 : 5;
 
   for (let i = 0; i < blankLines; i++) {
     tc2.appendChild(createP(doc, '', {

@@ -697,7 +697,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <p className="text-xs font-black text-slate-700 uppercase tracking-widest mb-4">
               {options.isMinutes
                 ? "Thông tin Chủ tọa / Thư ký"
-                : (options.headerType === HeaderType.DEPARTMENT ? "Thông tin Tổ trưởng Ký" : "Thông tin Người ký")}
+                : "Thông tin Người ký"}
             </p>
 
             <div
@@ -750,7 +750,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
                   <div className="relative">
                     <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-                      {options.headerType === HeaderType.DEPARTMENT ? "Chức danh (Mặc định: TỔ TRƯỞNG)" : "Chức vụ người ký"}
+                      {options.headerType === HeaderType.DEPARTMENT ? "Chức danh người ký" : "Chức vụ người ký"}
                     </label>
 
                     <input

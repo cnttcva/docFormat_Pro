@@ -1,5 +1,7 @@
 // File: src/services/docSignature.ts
 import { HeaderType } from '../types';
+import { formatDeclaredReceiverLines } from './docx/docxReceiverProcessor';
+import { cleanSignerName, cleanSignerTitle, partySignerTitleLines, schoolSignerTitleLines, SIGNATURE_TABLE_CAPTION } from './signerFormatting';
 import {
   W_NS,
   getOrCreate,
@@ -232,34 +234,6 @@ const normalizeText = (value: string) => {
   return String(value || '').normalize('NFC').trim();
 };
 
-const cleanSignerTitle = (title: string): string => {
-  if (!title) return '';
-
-  const cleaned = title
-    .normalize('NFC')
-    .replace(/[\.\,\;]+$/, '')
-    .trim()
-    .toUpperCase();
-
-  if (cleaned.includes('TỔ TRƯỞNG')) return 'TỔ TRƯỞNG';
-  return cleaned;
-};
-
-const cleanSignerName = (name: string): string => {
-  if (!name) return '';
-
-  const cleaned = name
-    .normalize('NFC')
-    .replace(/[\.\,\;]+$/, '')
-    .trim();
-
-  return cleaned
-    .split(' ')
-    .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
-};
-
 const formatCongVanSummary = (summary?: string) => {
   const raw = normalizeText(summary || '');
 
@@ -275,39 +249,6 @@ const formatCongVanSummary = (summary?: string) => {
     });
 };
 
-const normalizeReceiverEnd = (
-  text: string,
-  index: number,
-  total: number,
-  isParty: boolean
-) => {
-  let cleanText = normalizeText(text)
-    .replace(/\btpt\b/ig, 'TPT')
-    .replace(/\bhscb\b/ig, 'HSCB')
-    .replace(/\bbt\b/ig, 'BT')
-    .replace(/[.,;]+$/, '');
-
-  if (!cleanText) return cleanText;
-
-  if (isParty) {
-    const isStorageLine =
-      /^(?:[-+*•–—]\s*)?(?:lưu|luu)\b/i.test(
-        cleanText
-      );
-
-    return isStorageLine
-      ? `${cleanText}.`
-      : `${cleanText};`;
-  }
-
-  /*
-   * Giữ nguyên hoàn toàn quy tắc hiện có
-   * của School và Department.
-   */
-  return index === total - 1
-    ? `${cleanText}.`
-    : `${cleanText};`;
-};
 
 // FIX: pick non-empty string từ rawOrg, nếu trống/undefined thì dùng fallback.
 // Trước đây dùng `options.orgInfo || { ...defaults }` nên khi UI truyền orgInfo
@@ -357,86 +298,6 @@ const buildOrgWithDefaults = (rawOrg: any) => {
     location: pickNonEmpty(safe.location, ''),
     departmentName: pickNonEmpty(safe.departmentName, 'TỔ CHUYÊN MÔN')
   };
-};
-const normalizeReceiverInput = (value: unknown): string => {
-  return String(value || '')
-    .normalize('NFC')
-    .replace(/^[\s\-+*•–—]+/, '')
-    .replace(/[.;,]+$/, '')
-    .trim();
-};
-
-const normalizeReceiverList = (value: unknown): string[] => {
-  if (!Array.isArray(value)) return [];
-
-  return value
-    .map(normalizeReceiverInput)
-    .filter(Boolean);
-};
-
-const shouldReferenceDirectRecipients = (
-  options: any
-): boolean => {
-  const symbol =
-    String(options?.docSymbol || '')
-      .normalize('NFC')
-      .trim()
-      .toLocaleUpperCase('vi-VN');
-
-  if (options?.headerType === HeaderType.PARTY) {
-    return (
-      options?.isCongVan === true ||
-      options?.docTypeKey === 'PARTY_TO_TRINH'
-    );
-  }
-
-  return (
-    options?.isCongVan === true ||
-    symbol === 'TTR' ||
-    symbol === 'BC'
-  );
-};
-
-const generateSmartReceivers = (
-  _headerType: HeaderType,
-  _docType: string,
-  _org: any,
-  options: any,
-  _sourceText = ''
-): string[] => {
-  const directRecipients =
-    normalizeReceiverList(
-      options?.directRecipients
-    );
-
-  const additionalReceivers =
-    normalizeReceiverList(
-      options?.additionalReceivers
-    );
-
-  const configuredArchive =
-    normalizeReceiverInput(
-      options?.archiveReceiver
-    );
-
-  const result: string[] = [];
-
-  if (
-    shouldReferenceDirectRecipients(options) &&
-    directRecipients.length > 0
-  ) {
-    result.push('- Như trên');
-  }
-
-  additionalReceivers.forEach(item => {
-    result.push(`- ${item}`);
-  });
-
-  if (configuredArchive) {
-    result.push(`- ${configuredArchive}`);
-  }
-
-  return result;
 };
 
 export const createHeaderTemplate = (doc: Document, options: any): Node => {
@@ -930,7 +791,13 @@ export const createHeaderTemplate = (doc: Document, options: any): Node => {
   return tbl;
 };
 
-export const createSignatureBlock = (doc: Document, options: any, docType: string): Element => {
+export const createSignatureBlock = (
+  doc: Document,
+  options: any,
+  docType: string,
+  applyCloudDictionary?: (text: string) => string
+): Element => {
+  const formattedReceiverLines = formatDeclaredReceiverLines(options, applyCloudDictionary);
   const createElement = (tagName: string) => doc.createElementNS(W_NS, tagName);
 
   // FIX: dùng cùng helper merge để tránh thiếu field gây ra dòng rỗng/nội dung sai.
@@ -1096,9 +963,8 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
   const appendReceivers = (tc: Element, receivers: string[], isParty: boolean) => {
     tc.appendChild(createReceiverP('Nơi nhận:', true, isParty));
 
-    receivers.forEach((txt, index) => {
-      const normalized = normalizeReceiverEnd(txt, index, receivers.length, isParty);
-      tc.appendChild(createReceiverP(normalized, false, isParty));
+    receivers.forEach(text => {
+      tc.appendChild(createReceiverP(text, false, isParty));
     });
   };
 
@@ -1121,9 +987,14 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
   const tblGrid = getOrCreate(tbl, 'w:tblGrid');
 
   const isMinutes = (docType && docType.toUpperCase().includes('BIÊN BẢN')) || options.isMinutes === true;
+  setAttr(getOrCreate(tblPr, 'w:tblCaption'), 'val', SIGNATURE_TABLE_CAPTION);
 
-  const w1 = isMinutes ? '4675' : '3800';
-  const w2 = isMinutes ? '4675' : '5550';
+  const approverTitle = cleanSignerTitle(options.approverTitle);
+  const approverName = cleanSignerName(options.approverName);
+  const hasApprover = options.headerType === HeaderType.DEPARTMENT && !!(approverTitle || approverName);
+  const twoSigners = isMinutes || hasApprover;
+  const w1 = twoSigners ? '4675' : '3800';
+  const w2 = twoSigners ? '4675' : '5550';
 
   const col1 = createElement('w:gridCol');
   setAttr(col1, 'w', w1);
@@ -1133,7 +1004,7 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
   setAttr(col2, 'w', w2);
   tblGrid.appendChild(col2);
 
-  const createCell = (width: string) => {
+  const createCell = (width: string, bottomMargin: string) => {
     const tc = createElement('w:tc');
     const tcPr = getOrCreate(tc, 'w:tcPr');
 
@@ -1142,13 +1013,36 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
     setAttr(tcW, 'type', 'dxa');
 
     const tcMar = getOrCreate(tcPr, 'w:tcMar');
-    ['top', 'bottom', 'left', 'right'].forEach(side => {
+    ['top', 'left', 'bottom', 'right'].forEach(side => {
       const mar = getOrCreate(tcMar, `w:${side}`);
-      setAttr(mar, 'w', '0');
+      setAttr(mar, 'w', side === 'bottom' ? bottomMargin : '0');
       setAttr(mar, 'type', 'dxa');
     });
+    if (twoSigners) setAttr(getOrCreate(tcPr, 'w:vAlign'), 'val', 'top');
 
     return tc;
+  };
+
+  const appendRow = (bottomMargin = '0', cantSplit = false): [Element, Element] => {
+    const row = createElement('w:tr');
+    tbl.appendChild(row);
+    if (cantSplit) getOrCreate(getOrCreate(row, 'w:trPr'), 'w:cantSplit');
+    const left = createCell(w1, bottomMargin);
+    const right = createCell(w2, bottomMargin);
+    row.appendChild(left);
+    row.appendChild(right);
+    return [left, right];
+  };
+
+  const appendTitles = (cell: Element, lines: string[], keepNext = false) => {
+    for (const line of lines) {
+      const p = createTightP(line, true, false, false, 'center', 14);
+      if (keepNext) {
+        const pPr = getOrCreate(p, 'w:pPr');
+        pPr.insertBefore(createElement('w:keepNext'), pPr.firstChild);
+      }
+      cell.appendChild(p);
+    }
   };
 
   const addBlankLines = (tc: Element, count: number) => {
@@ -1175,99 +1069,46 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
     return 3;
   };
 
-  if (isMinutes) {
-    const signTr = createElement('w:tr');
-    tbl.appendChild(signTr);
-
-    const tcSecretary = createCell(w1);
-    signTr.appendChild(tcSecretary);
-
-    const tcPresider = createCell(w2);
-    signTr.appendChild(tcPresider);
-
-    tcSecretary.appendChild(createTightP('THƯ KÝ', true, false, false, 'center', 14));
-    addBlankLines(tcSecretary, 3);
-    if (secretaryName) {
-      tcSecretary.appendChild(createTightP(secretaryName, true, false, false, 'center', 14));
+  if (twoSigners) {
+    // Word expands the shared title row for wrapping, then starts both names at the same height.
+    const [leftHeading, rightHeading] = appendRow('1200', true);
+    const [leftName, rightName] = appendRow('120', true);
+    if (isMinutes) {
+      appendTitles(leftHeading, ['THƯ KÝ'], true);
+      appendTitles(rightHeading, ['CHỦ TỌA'], true);
+      leftName.appendChild(createTightP(secretaryName, true, false, false, 'center', 14));
+      rightName.appendChild(createTightP(presiderName, true, false, false, 'center', 14));
+    } else {
+      const approvalLines = ['DUYỆT CỦA HIỆU TRƯỞNG'];
+      if (approverTitle && approverTitle !== 'HIỆU TRƯỞNG') {
+        approvalLines.push(...schoolSignerTitleLines(approverTitle));
+      }
+      appendTitles(leftHeading, approvalLines, true);
+      appendTitles(rightHeading, (signerTitle || 'TỔ TRƯỞNG').split('\n'), true);
+      leftName.appendChild(createTightP(approverName, true, false, false, 'center', 14));
+      rightName.appendChild(createTightP(signerName, true, false, false, 'center', 14));
     }
 
-    tcPresider.appendChild(createTightP('CHỦ TỌA', true, false, false, 'center', 14));
-    addBlankLines(tcPresider, getBlankLinesForStamp('CHỦ TỌA'));
-    if (presiderName) {
-      tcPresider.appendChild(createTightP(presiderName, true, false, false, 'center', 14));
-    }
-
-    const receiverTr = createElement('w:tr');
-    tbl.appendChild(receiverTr);
-
-    const receiverTc = createCell(w1);
-    receiverTr.appendChild(receiverTc);
-
-    const emptyTc = createCell(w2);
-    receiverTr.appendChild(emptyTc);
+    const [receiverTc, emptyTc] = appendRow();
     emptyTc.appendChild(createTightP('', false, false, false, 'center', 12));
-
-    const minutesReceivers =
-      generateSmartReceivers(
-        options.headerType,
-        docType,
-        org,
-        options,
-        doc.documentElement?.textContent || ''
-      );
-
-    appendReceivers(
-      receiverTc,
-      minutesReceivers,
-      options.headerType === HeaderType.PARTY
-    );
+    appendReceivers(receiverTc, formattedReceiverLines, options.headerType === HeaderType.PARTY);
 
     return tbl;
   }
 
-  const tr = createElement('w:tr');
-  tbl.appendChild(tr);
-
-  const tc1 = createCell(w1);
-  tr.appendChild(tc1);
-
-  const tc2 = createCell(w2);
-  tr.appendChild(tc2);
-
-  const isDecision = options.isDecision === true || docType?.toUpperCase?.().includes('QUYẾT ĐỊNH');
-
-  const finalReceivers =
-    generateSmartReceivers(
-      options.headerType,
-      docType,
-      org,
-      options,
-      doc.documentElement?.textContent || ''
-    );
+  const [tc1, tc2] = appendRow();
+  appendReceivers(tc1, formattedReceiverLines, options.headerType === HeaderType.PARTY);
 
   switch (options.headerType) {
     case HeaderType.PARTY: {
-      appendReceivers(tc1, finalReceivers, true);
-
       const partySignatureAuthorityLabel =
         getPartySignatureAuthorityLabel(
           org.partyCell
         ) || 'T/M CHI BỘ';
 
-      tc2.appendChild(
-        createTightP(
-          partySignatureAuthorityLabel,
-          true,
-          false,
-          false,
-          'center',
-          14
-        )
-      );
-
       const sTitleParty =
         signerTitle || 'BÍ THƯ';
-      tc2.appendChild(createTightP(sTitleParty, true, false, false, 'center', 14));
+      appendTitles(tc2, partySignerTitleLines(partySignatureAuthorityLabel, sTitleParty));
       addBlankLines(tc2, getBlankLinesForStamp(sTitleParty));
       if (signerName) tc2.appendChild(createTightP(signerName, true, false, false, 'center', 14));
 
@@ -1275,33 +1116,8 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
     }
 
     case HeaderType.DEPARTMENT: {
-      const approverTitle = cleanSignerTitle(options.approverTitle);
-      const approverName = cleanSignerName(options.approverName);
-
-      if (approverTitle || approverName) {
-        const actualApprTitle = approverTitle || 'HIỆU TRƯỞNG';
-
-        tc1.appendChild(createTightP('DUYỆT CỦA HIỆU TRƯỞNG', true, false, false, 'center', 14));
-
-        if (actualApprTitle.includes('PHÓ')) {
-          tc1.appendChild(createTightP('KT. HIỆU TRƯỞNG', true, false, false, 'center', 14));
-          tc1.appendChild(createTightP('PHÓ HIỆU TRƯỞNG', true, false, false, 'center', 14));
-          addBlankLines(tc1, 4);
-        } else {
-          addBlankLines(tc1, 5);
-        }
-
-        if (approverName) {
-          tc1.appendChild(createTightP(approverName, true, false, false, 'center', 14));
-        }
-
-        tc1.appendChild(createTightP('', false, false, false, 'center', 14));
-      }
-
-      appendReceivers(tc1, finalReceivers, false);
-
       const sTitleDep = signerTitle || 'TỔ TRƯỞNG';
-      tc2.appendChild(createTightP(sTitleDep.toUpperCase(), true, false, false, 'center', 14));
+      appendTitles(tc2, sTitleDep.split('\n'));
       addBlankLines(tc2, getBlankLinesForStamp(sTitleDep));
       if (signerName) tc2.appendChild(createTightP(signerName, true, false, false, 'center', 14));
 
@@ -1310,17 +1126,12 @@ export const createSignatureBlock = (doc: Document, options: any, docType: strin
 
     case HeaderType.SCHOOL:
     default: {
-      appendReceivers(tc1, finalReceivers, false);
-
       const sTitleSchool = signerTitle || 'HIỆU TRƯỞNG';
-
-      if (sTitleSchool.includes('PHÓ')) {
-        const baseTitle = sTitleSchool.replace('PHÓ ', '');
-        tc2.appendChild(createTightP(`KT. ${baseTitle}`, true, false, false, 'center', 14));
-        tc2.appendChild(createTightP(sTitleSchool, true, false, false, 'center', 14));
+      const titleLines = schoolSignerTitleLines(sTitleSchool);
+      appendTitles(tc2, titleLines);
+      if (titleLines.length > 1) {
         addBlankLines(tc2, Math.max(3, getBlankLinesForStamp(sTitleSchool) - 1));
       } else {
-        tc2.appendChild(createTightP(sTitleSchool, true, false, false, 'center', 14));
         addBlankLines(tc2, getBlankLinesForStamp(sTitleSchool));
       }
 

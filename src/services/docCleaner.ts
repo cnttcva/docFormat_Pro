@@ -298,7 +298,22 @@ export const cleanTail = (doc: Document) => {
     }
 
     const tailParagraphs = getNodes(doc, "p");
+    // A dash alone can be a body list. Only remove list items attached to an
+    // actual recipient heading in the same body, within the existing tail scan.
+    const recipientItems = new Set<Element>();
+    const body = getBody(doc);
+    const isRecipientHeading = (p: Element) => /^Nơi nhận\s*:?$/iu.test(p.textContent?.trim() || "");
+    for (const heading of tailParagraphs.slice(-40)) {
+        if (heading.parentNode !== body || !isRecipientHeading(heading)) continue;
+        for (let item = heading.nextElementSibling; item?.localName === "p"; item = item.nextElementSibling) {
+            const text = item.textContent?.trim() || "";
+            if (!text) continue;
+            if (!/^[-+*•–—]/u.test(text) && !getNodes(item, "numPr").length) break;
+            recipientItems.add(item);
+        }
+    }
     let stopTailScan = false;
+    const possibleSignerLines: Element[] = [];
     const signatureKeywords = ["NƠI NHẬN", "HIỆU TRƯỞNG", "GIÁM ĐỐC", "CHỦ TỊCH", "CHỦ TỌA", "THƯ KÝ", "TỔ TRƯỞNG", "BÍ THƯ", "KT.", "TM.", "T/M", "LƯU:", "LƯU VT", "NGƯỜI LẬP", "NGƯỜI VIẾT", "DUYỆT"];
 
     for (let i = tailParagraphs.length - 1; i >= Math.max(0, tailParagraphs.length - 40); i--) {
@@ -319,10 +334,18 @@ export const cleanTail = (doc: Document) => {
 
         const isSigKeyword = signatureKeywords.some(k => upperText.includes(k));
         const isShortNameOrDate = text.length < 40 && !upperText.includes(":") && !upperText.match(/^[0-9IVX]+\./) && !upperText.startsWith("-");
-        const isNoiNhanBullet = false;
-
-        if (isSigKeyword || isNoiNhanBullet || isShortNameOrDate) p.parentNode.removeChild(p);
-        else stopTailScan = true;
+        if (isSigKeyword || recipientItems.has(p)) {
+            // A short paragraph can be a signed name or ordinary body text.
+            // Only discard it after finding the footer it belongs to above it.
+            for (const line of possibleSignerLines) line.remove();
+            possibleSignerLines.length = 0;
+            p.parentNode.removeChild(p);
+            if (isRecipientHeading(p)) break;
+        } else if (isShortNameOrDate) {
+            possibleSignerLines.push(p);
+        } else {
+            stopTailScan = true;
+        }
     }
 };
 
