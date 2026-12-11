@@ -488,6 +488,9 @@ export const formatStandardBodyParagraph = (
       trimmedText
     );
 
+  const isDecisionNumberedSentence =
+    (options.isDecision === true || detectedDocType === 'QUYẾT ĐỊNH') &&
+    isNumberHeading && /[.!?;]\s*$/.test(trimmedText);
   const isNumberedContentListItem =
     isNumberHeading &&
     isParagraphInNumberedContentList(
@@ -498,7 +501,8 @@ export const formatStandardBodyParagraph = (
     isRomanHeading ||
     (
       isNumberHeading &&
-      !isNumberedContentListItem
+      !isNumberedContentListItem &&
+      !isDecisionNumberedSentence
     );
 
   if (isHeading) {
@@ -599,39 +603,9 @@ export const formatStandardBodyParagraph = (
     )
   );
 
-  if (
-    options.headerType ===
-    HeaderType.PARTY
-  ) {
-    setAttr(
-      spacing,
-      "line",
-      "400"
-    );
-
-    setAttr(
-      spacing,
-      "lineRule",
-      "exact"
-    );
-  } else {
-    setAttr(
-      spacing,
-      "line",
-      String(
-        Math.round(
-          options.paragraph.lineSpacing *
-            240
-        )
-      )
-    );
-
-    setAttr(
-      spacing,
-      "lineRule",
-      "auto"
-    );
-  }
+  // R4: both branches honor the user-selected line multiple.
+  setAttr(spacing, "line", String(Math.round(options.paragraph.lineSpacing * 240)));
+  setAttr(spacing, "lineRule", "auto");
 
   const indentation =
     getOrCreate(

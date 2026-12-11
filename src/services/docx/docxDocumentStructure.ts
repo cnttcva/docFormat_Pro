@@ -1,3 +1,4 @@
+import { validateDecisionBodyEvidence } from './docxDecisionContentGuard';
 import { SIGNATURE_TABLE_CAPTION } from '../signerFormatting';
 import { DocxOptions, HeaderType } from '../../types';
 import {
@@ -58,6 +59,7 @@ export function findDecisionAuthority(body: Element, options: DocxOptions): Elem
   };
   const result: Element[] = [];
   let sawSummary = false;
+  let summaryContinuationCount = 0;
   for (const paragraph of blocks.slice(start + 1)) {
     if (!result.length && isSingleTopBorderDecorationTableForAttachment(paragraph) &&
       getNodes(paragraph, 'tr').length === 1 && getNodes(paragraph, 'tc').length === 1 &&
@@ -76,7 +78,17 @@ export function findDecisionAuthority(body: Element, options: DocxOptions): Elem
 
     const role = office.test(label);
     const knownName = isKnownName(value);
-    if (!result.length && !role && !knownName && !institution.test(label)) break;
+    if (!result.length && !role) {
+      // A multi-paragraph summary may contain prose and a separate date range.
+      // Look ahead only inside the bounded preamble; never classify its prose
+      // as authority merely because a registered organization is mentioned.
+      if (sawSummary && summaryContinuationCount < 7 &&
+          !knownName && !institution.test(label)) {
+        summaryContinuationCount++;
+        continue;
+      }
+      if (!knownName && !institution.test(label)) break;
+    }
     if (!role && !knownName && !institution.test(label) && !looksLikeName(value)) break;
     result.push(paragraph);
   }
@@ -264,11 +276,15 @@ export function formatAuthority(lines: Element[], size: number) {
 }
 export interface StructureEvidence {
   authority: string[];
+  mainBody?: string;
   supplement: ReturnType<typeof detachSupplement>;
 }
 export function validateDocumentStructure(body: Element, options: DocxOptions, evidence: StructureEvidence) {
   const issues: { code: string; message: string }[] = [];
   const authority = findDecisionAuthority(body, options);
+  if (!validateDecisionBodyEvidence(body, options, evidence.mainBody)) {
+    issues.push({ code: 'SF-DECISION-CONTENT-002', message: 'Nội dung thân quyết định bị mất hoặc thay đổi sau định dạng. Cần đối chiếu bản gốc trước khi xuất.' });
+  }
   if (JSON.stringify(authority.map(text)) !== JSON.stringify(evidence.authority)) {
     issues.push({ code: 'SF-STRUCT-AUTHORITY-001', message: 'Nội dung hoặc ranh giới khối thẩm quyền đã thay đổi.' });
   }

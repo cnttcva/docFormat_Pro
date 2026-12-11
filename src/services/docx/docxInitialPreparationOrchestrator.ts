@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { captureDecisionCleanupGuard, assertDecisionCleanupGuard } from './docxDecisionContentGuard';
 import { DocxOptions } from '../../types';
 import { normalizeTables } from '../docTable';
 import {
@@ -49,6 +50,7 @@ export const prepareDocumentForFormatting = async (
   routing: LockedDocumentBranch,
   logs: string[]
 ): Promise<SchoolPreservedAttachmentContext> => {
+  const cleanupGuard = captureDecisionCleanupGuard(body, options);
   /**
    * Chỉ nhánh PARTY đã được người dùng lựa chọn
    * mới được phép chạy nhận diện sớm Quyết định Đảng.
@@ -106,7 +108,8 @@ export const prepareDocumentForFormatting = async (
     options.headerType
   );
 
-  cleanTail(doc);
+  cleanTail(doc, new Set(cleanupGuard.blocks));
+  assertDecisionCleanupGuard(body, cleanupGuard, logs);
 
   const splitParagraphCount =
     splitParagraphsByLineBreaks(

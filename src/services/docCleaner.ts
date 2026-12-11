@@ -283,10 +283,11 @@ export const cleanHeader = (doc: Document, headerType: HeaderType) => {
      */
 };
 
-export const cleanTail = (doc: Document) => {
+export const cleanTail = (doc: Document, protectedMainBody: ReadonlySet<Element> = new Set()) => {
     const tailTables = getNodes(doc, "tbl");
     for (let i = tailTables.length - 1; i >= Math.max(0, tailTables.length - 5); i--) {
         const tbl = tailTables[i];
+        if (protectedMainBody.has(tbl) || Array.from(protectedMainBody).some(block => block.contains(tbl))) continue;
         if (!tbl.parentNode) continue;
         const trs = getNodes(tbl, "tr");
         let maxCols = trs.length > 0 ? getNodes(trs[0], "tc").length : 0;
@@ -319,6 +320,7 @@ export const cleanTail = (doc: Document) => {
     for (let i = tailParagraphs.length - 1; i >= Math.max(0, tailParagraphs.length - 40); i--) {
         if (stopTailScan) break;
         const p = tailParagraphs[i];
+        if (protectedMainBody.has(p)) { stopTailScan = true; continue; }
         if (isTableParagraph(p)) { stopTailScan = true; continue; }
         if (!p.parentNode) continue;
         const text = p.textContent?.trim() || "";
@@ -332,6 +334,11 @@ export const cleanTail = (doc: Document) => {
         }
         if (hasMedia) { stopTailScan = true; continue; }
 
+        // A numbered article/clause is body content, even if it mentions a signer role.
+        if (/^(?:Điều\s+\d+\b|\d+(?:\.\d+)*[.)]\s+|[a-zđ]\)\s+)/iu.test(text)) {
+            stopTailScan = true;
+            continue;
+        }
         const isSigKeyword = signatureKeywords.some(k => upperText.includes(k));
         const isShortNameOrDate = text.length < 40 && !upperText.includes(":") && !upperText.match(/^[0-9IVX]+\./) && !upperText.startsWith("-");
         if (isSigKeyword || recipientItems.has(p)) {

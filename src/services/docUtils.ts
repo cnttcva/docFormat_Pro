@@ -36,6 +36,17 @@ export const DEFAULT_OPTIONS: any = {
 export const setAttr = (el: Element, name: string, value: string) => {
     try { el.setAttributeNS(W_NS, `w:${name}`, value); } catch(e) {}
     el.setAttribute(`w:${name}`, value);
+    // R4: an explicit paragraph distance must win over source auto/line-based distance.
+    // Do not alter run spacing, untouched paragraphs, or exact line heights.
+    if (el.namespaceURI === W_NS && el.localName === 'spacing' &&
+        el.parentElement?.namespaceURI === W_NS && el.parentElement.localName === 'pPr' &&
+        (name === 'before' || name === 'after')) {
+        const automatic = `${name}Autospacing`;
+        const lines = `${name}Lines`;
+        el.removeAttributeNS(W_NS, lines);
+        el.removeAttribute(`w:${lines}`);
+        el.setAttributeNS(W_NS, `w:${automatic}`, '0');
+    }
 };
 
 export const getNodes = (parent: Element | Document, tagName: string): Element[] => {

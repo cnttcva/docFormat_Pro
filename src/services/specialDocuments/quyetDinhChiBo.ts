@@ -819,6 +819,10 @@ const resolveBodyFontSize = (options: any): number => {
 };
 
 const resolveBodyLineTwips = (options: any): string => {
+  const selectedMultiple = toNumber(options?.paragraph?.lineSpacing);
+  if (selectedMultiple !== null && selectedMultiple > 0) {
+    return String(Math.round(selectedMultiple * 240));
+  }
   const lineTwips = [
     options?.paragraphLineTwips,
     options?.bodyLineTwips,

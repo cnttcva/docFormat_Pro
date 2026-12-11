@@ -1,4 +1,5 @@
 import { DocxOptions } from '../../types';
+import { captureDecisionBodyEvidence, captureDecisionCleanupGuard, assertDecisionCleanupGuard } from './docxDecisionContentGuard';
 import { enforceSchema, getParagraphVisibleText } from './docxXmlUtils';
 import { detachSupplement, findDecisionAuthority, formatAuthority, restoreSupplement, StructureEvidence } from './docxDocumentStructure';
 import { normalizeDocumentRunFonts } from './docxFontNormalizer';
@@ -47,7 +48,10 @@ export const formatLoadedDocxDocument = async (
   dictionary: any[],
   logs: string[]
 ): Promise<StructureEvidence> => {
+  const mainBody = captureDecisionBodyEvidence(body, options);
+  const beforeDetach = captureDecisionCleanupGuard(body, options);
   const supplement = detachSupplement(body, options, logs);
+  assertDecisionCleanupGuard(body, beforeDetach, logs);
   const applyCloudDictionary =
     createCloudDictionaryApplier(
       dictionary
@@ -65,7 +69,7 @@ export const formatLoadedDocxDocument = async (
     );
 
   const authority = findDecisionAuthority(body, options);
-  const evidence = {authority: authority.map(getParagraphVisibleText), supplement};
+  const evidence = {authority: authority.map(getParagraphVisibleText), supplement, mainBody};
   const paragraphOverrides =
     isPartyDocumentBranch(
       routing.branch
